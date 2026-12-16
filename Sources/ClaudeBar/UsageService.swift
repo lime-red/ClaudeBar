@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Kullanım verisini toplayan, ayarları tutan ve bildirimleri tetikleyen merkez.
 ///
@@ -20,6 +21,26 @@ final class UsageService {
     private(set) var languageRefreshID = 0
     /// Kullanıcı bildirim iznini reddettiyse true; ayarlar panelinde uyarı gösterilir
     private(set) var notificationsDenied = false
+
+    /// The shown numbers are out of date: the last refresh failed, or nothing has come
+    /// in for a while. The menu bar icon and a banner in the popover say so.
+    /// Reads `pollClock`, not `Date()`, so views observing it redraw at every poll
+    var isStale: Bool { isStale(now: pollClock) }
+
+    /// When the last poll began; moved forward on every poll, even one that fails
+    private(set) var pollClock = Date()
+
+    func isStale(now: Date) -> Bool {
+        guard usage != nil else { return false }
+        if error != nil { return true }
+        guard let lastUpdate else { return false }
+        return now.timeIntervalSince(lastUpdate) > Self.staleAfter(refreshInterval: refreshInterval)
+    }
+
+    /// No update for three polls, and at least ten minutes, counts as stale
+    nonisolated static func staleAfter(refreshInterval: Int) -> TimeInterval {
+        max(TimeInterval(refreshInterval) * 3, 600)
+    }
 
     // MARK: - Settings (persisted)
 
@@ -69,7 +90,29 @@ final class UsageService {
     private var previous: [String: BucketSnapshot] = [:]
     /// Sunucunun invalid_grant dediği refresh token; aynı token ile her yoklamada tekrar denemek anlamsız
     private var deadRefreshToken: String?
+    /// The reason the dead refresh token was refused, shown until Claude Code logs in again
+    private var deadRefreshDetail: String?
+    /// Spaces out refresh attempts after a failure that may go away by itself
+    private var backoff = RefreshBackoff()
+    /// The last transient refresh failure, kept for the message shown during the backoff
+    private var lastRefreshFailure: String?
+    /// A refresh that succeeded but couldn't be written back to the store. The server may
+    /// already have retired the old refresh token, and Claude Code shares the store, so
+    /// losing these would log Claude Code out too. Kept in memory and written later.
+    private var unsaved: UnsavedRefresh?
     private var timer: Timer?
+
+    private struct UnsavedRefresh {
+        let raw: Data
+        let source: CredentialStore.Source
+        /// The refresh token in the store when we refreshed; if the store still has it, it's stale
+        let replacedRefreshToken: String
+        let accessToken: String
+        let refreshToken: String
+        let expiresAt: Date
+    }
+
+    private static let log = Logger(subsystem: "com.claudebar.app", category: "auth")
 
     // MARK: - Lifecycle
 
@@ -108,6 +151,7 @@ final class UsageService {
 
     /// En güncel kullanım verisini çeker
     func refresh() async {
+        pollClock = Date()
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
@@ -123,11 +167,24 @@ final class UsageService {
 
         planType = PlanBadge.text(subscriptionType: oauth.subscriptionType, rateLimitTier: oauth.rateLimitTier)
 
-        // Süresi dolmak üzereyse boşa 401 yemek yerine önce yenile
         var token = oauth.accessToken
-        if oauth.isExpiringSoon() {
-            guard let fresh = await freshToken(replacing: snapshot) else { return }
-            token = fresh
+        var expiresAt = oauth.expiresAt.map { Date(timeIntervalSince1970: $0 / 1000) }
+        if let pending = await retryUnsaved(current: snapshot) {
+            // The store still holds the tokens we replaced; ours are the live ones
+            token = pending.accessToken
+            expiresAt = pending.expiresAt
+        }
+        let expiringSoon = expiresAt.map { $0.timeIntervalSinceNow < 300 } ?? false
+
+        // Süresi dolmak üzereyse boşa 401 yemek yerine önce yenile
+        if expiringSoon {
+            if let fresh = await freshToken(replacing: snapshot) {
+                token = fresh
+            } else if let expiresAt, expiresAt <= Date() {
+                // Expired, and the refresh failed or is backing off: nothing to call with
+                return
+            }
+            // Otherwise the current token is good for a few more minutes: use it
         }
 
         switch await client.fetchUsage(token: token) {
@@ -136,15 +193,25 @@ final class UsageService {
 
         case .unauthorized:
             // expiresAt güncel olmasa da sunucu reddettiyse yenile ve bir kez daha dene
+            Self.log.notice("usage API returned 401; refreshing the token")
             guard let fresh = await freshToken(replacing: snapshot) else { return }
-            if case .success(let data) = await client.fetchUsage(token: fresh) {
+            switch await client.fetchUsage(token: fresh) {
+            case .success(let data):
                 parse(data)
-            } else {
-                error = L("error.request_failed")
+            case .unauthorized:
+                error = L("error.request_failed_detail", L("error.http", 401))
+            case .failure(let message):
+                error = L("error.request_failed_detail", message)
             }
 
         case .failure(let message):
+            Self.log.error("usage API failed: \(message, privacy: .public)")
             error = message
+        }
+
+        // Working, but the refreshed session isn't saved yet: say so rather than look fine
+        if error == nil, unsaved != nil {
+            error = L("error.save_failed")
         }
     }
 
@@ -168,6 +235,8 @@ final class UsageService {
     /// 1. Yenileme kilidini al (~/.claude.lock). Alınamazsa Claude Code büyük olasılıkla şu an yeniliyor.
     /// 2. Depoyu yeniden oku. Token bu arada değiştiyse başkası yenilemiştir, onu kullan ve çık.
     /// 3. Değişmediyse refresh token ile yenile, sonucu ham JSON'a işleyip depoya yaz.
+    ///
+    /// On failure it sets `error` to a message that carries the reason, logs it, and returns nil.
     private func freshToken(replacing stale: CredentialStore.Snapshot) async -> String? {
         let lock = DirectoryLock(path: store.refreshLockPath)
         let locked = await lock.acquire(retries: 5, minDelay: 1.0, maxDelay: 2.0)
@@ -178,49 +247,146 @@ final class UsageService {
             return nil
         }
         if oauth.accessToken != stale.oauth?.accessToken, !oauth.isExpiringSoon() {
+            // Claude Code (or a new login) wrote fresh credentials: start over clean
+            recovered(reason: "the store has a new access token")
+            unsaved = nil
             return oauth.accessToken
+        }
+        guard let storedRefreshToken = oauth.refreshToken else {
+            error = L("error.no_refresh_token")
+            return nil
+        }
+        // An earlier refresh that couldn't be saved holds the live refresh token
+        var base = current.raw
+        var refreshToken = storedRefreshToken
+        if let pending = unsaved, pending.replacedRefreshToken == storedRefreshToken {
+            base = pending.raw
+            refreshToken = pending.refreshToken
+        }
+        if refreshToken == deadRefreshToken {
+            error = L("error.login_required_detail", deadRefreshDetail ?? "")
+            return nil
         }
         guard locked else {
             error = L("error.refresh_in_progress")
             return nil
         }
-        guard let refreshToken = oauth.refreshToken else {
-            error = L("error.no_refresh_token")
-            return nil
-        }
-        guard refreshToken != deadRefreshToken else {
-            error = L("error.login_required")
+        guard backoff.allowsAttempt() else {
+            if let lastRefreshFailure {
+                error = L("error.token_refresh_failed_detail", lastRefreshFailure)
+            }
             return nil
         }
 
         let stored = oauth.scopes ?? []
+        let response: TokenRefreshResponse
         do {
-            let response: TokenRefreshResponse
             do {
                 let scopes = stored.isEmpty ? OAuthClient.defaultScopes : OAuthClient.mergedScopes(stored: stored)
                 response = try await client.refresh(refreshToken: refreshToken, scopes: scopes)
             } catch OAuthClient.RefreshError.invalidScope where !stored.isEmpty {
                 // Birleştirilmiş küme reddedildiyse token'ın verildiği scope'larla yeniden dene
+                Self.log.notice("token refresh: merged scopes refused; retrying with the stored scopes")
                 response = try await client.refresh(refreshToken: refreshToken, scopes: stored)
             }
-
-            let expiresAt = Date().addingTimeInterval(TimeInterval(response.expiresIn ?? 3600))
-            let merged = try CredentialMerger.merge(
-                raw: current.raw,
-                accessToken: response.accessToken,
-                refreshToken: response.refreshToken ?? refreshToken,
-                expiresAt: expiresAt
-            )
-            try await writeCredentials(merged, to: current.source)
-            return response.accessToken
-        } catch OAuthClient.RefreshError.invalidGrant {
-            deadRefreshToken = refreshToken
-            error = L("error.login_required")
+        } catch let failure as OAuthClient.RefreshError {
+            refreshFailed(failure, refreshToken: refreshToken)
             return nil
         } catch {
-            self.error = L("error.token_refresh_failed")
+            refreshFailed(.transport(error.localizedDescription), refreshToken: refreshToken)
             return nil
         }
+
+        let expiresIn = response.expiresIn ?? 3600
+        let rotated = response.refreshToken != nil
+        Self.log.notice("token refresh succeeded; expires in \(expiresIn, privacy: .public) s; refresh token rotated: \(rotated, privacy: .public)")
+        recovered(reason: "refresh succeeded")
+
+        let expiresAt = Date().addingTimeInterval(TimeInterval(expiresIn))
+        let newRefreshToken = response.refreshToken ?? refreshToken
+        let merged: Data
+        do {
+            merged = try CredentialMerger.merge(
+                raw: base,
+                accessToken: response.accessToken,
+                refreshToken: newRefreshToken,
+                expiresAt: expiresAt
+            )
+        } catch {
+            Self.log.error("token refresh: couldn't merge the new tokens into the stored record: \(String(describing: error), privacy: .public)")
+            return response.accessToken
+        }
+
+        do {
+            try await writeCredentials(merged, to: current.source)
+            unsaved = nil
+        } catch {
+            // The server may already have retired the old refresh token, and Claude Code
+            // reads the same store. Keep the new tokens, use them, and retry the write on
+            // the next poll.
+            Self.log.error("token refresh: couldn't save the new tokens (\(String(describing: error), privacy: .public)); keeping them in memory")
+            unsaved = UnsavedRefresh(
+                raw: merged,
+                source: current.source,
+                replacedRefreshToken: storedRefreshToken,
+                accessToken: response.accessToken,
+                refreshToken: newRefreshToken,
+                expiresAt: expiresAt
+            )
+        }
+        return response.accessToken
+    }
+
+    private func refreshFailed(_ failure: OAuthClient.RefreshError, refreshToken: String) {
+        let detail = failure.detail
+        if failure.needsLogin {
+            Self.log.error("token refresh refused, a new login is needed: \(detail, privacy: .public)")
+            if deadRefreshToken != refreshToken {
+                notifier.send(title: L("notification.login_title"), body: L("error.login_required_detail", detail))
+            }
+            deadRefreshToken = refreshToken
+            deadRefreshDetail = detail
+            error = L("error.login_required_detail", detail)
+        } else {
+            var retryAfter: TimeInterval?
+            if case .rateLimited(let after) = failure { retryAfter = after }
+            backoff.recordFailure(retryAfter: retryAfter)
+            lastRefreshFailure = detail
+            let failures = backoff.failures
+            let wait = Int((backoff.notBefore?.timeIntervalSinceNow ?? 0).rounded())
+            Self.log.error("token refresh failed (\(failures, privacy: .public) in a row; next try in \(wait, privacy: .public) s): \(detail, privacy: .public)")
+            error = L("error.token_refresh_failed_detail", detail)
+        }
+    }
+
+    private func recovered(reason: String) {
+        if backoff.failures > 0 || deadRefreshToken != nil {
+            Self.log.notice("token refresh recovered: \(reason, privacy: .public)")
+        }
+        backoff.reset()
+        lastRefreshFailure = nil
+        deadRefreshToken = nil
+        deadRefreshDetail = nil
+    }
+
+    /// Writes back a refresh that couldn't be saved before. Returns it while the store
+    /// still holds the tokens it replaced, so the caller uses it; drops it once the store
+    /// has moved on (Claude Code refreshed or logged in since).
+    private func retryUnsaved(current: CredentialStore.Snapshot) async -> UnsavedRefresh? {
+        guard let pending = unsaved else { return nil }
+        guard current.oauth?.refreshToken == pending.replacedRefreshToken else {
+            Self.log.notice("dropping unsaved tokens: the store has newer credentials")
+            unsaved = nil
+            return nil
+        }
+        do {
+            try await writeCredentials(pending.raw, to: pending.source)
+            Self.log.notice("saved the tokens from an earlier refresh")
+            unsaved = nil
+        } catch {
+            Self.log.error("still can't save the refreshed tokens: \(String(describing: error), privacy: .public)")
+        }
+        return pending
     }
 
     // MARK: - Credential I/O

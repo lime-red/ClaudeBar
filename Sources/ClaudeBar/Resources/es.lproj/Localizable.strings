@@ -110,3 +110,12 @@
 "settings.notifications_denied" = "Desactivadas en Ajustes del Sistema > Notificaciones";
 "limit.opus_weekly" = "Opus semanal";
 "limit.model_weekly" = "%@ semanal";
+
+/* Fallos de renovación y datos desactualizados (v1.2) */
+"error.login_required_detail" = "La sesión de Claude expiró (%@). Abre Claude Code e inicia sesión de nuevo; ClaudeBar detecta la nueva sesión por sí solo.";
+"error.token_refresh_failed_detail" = "No se pudo renovar la sesión de Claude (%@). Se reintentará automáticamente.";
+"error.request_failed_detail" = "La solicitud falló (%@)";
+"error.save_failed" = "Se renovó la sesión de Claude pero no se pudo guardar en el Llavero. Reintentando.";
+"notification.login_title" = "ClaudeBar dejó de actualizarse";
+"status.stale_title" = "Sin actualizar";
+"status.stale_no_update" = "Hace un rato que no llegan datos nuevos. Reintentando automáticamente.";

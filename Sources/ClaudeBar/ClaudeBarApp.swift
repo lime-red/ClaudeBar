@@ -17,13 +17,17 @@ struct ClaudeBarApp: App {
     
     /// Menu bar icon with current session usage percentage
     private var menuBarLabel: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "gauge.medium")
-            
+        // A warning icon while the numbers aren't updating (refresh failing, login expired),
+        // so it shows without opening the menu or restarting the app
+        let attention = service.isStale || (service.usage == nil && service.error != nil)
+        return HStack(spacing: 3) {
+            Image(systemName: attention ? "exclamationmark.triangle" : "gauge.medium")
+
             if service.showPercentage, let percent = service.usage?.fiveHour?.percent {
                 Text("\(percent)%")
                     .font(.caption2)
                     .monospacedDigit()
+                    .opacity(attention ? 0.5 : 1)
             }
         }
     }

@@ -110,3 +110,12 @@
 "settings.notifications_denied" = "已在系统设置 > 通知中关闭";
 "limit.opus_weekly" = "Opus 每周";
 "limit.model_weekly" = "%@ 每周";
+
+/* 刷新失败与过期数据 (v1.2) */
+"error.login_required_detail" = "Claude 登录已过期（%@）。请打开 Claude Code 重新登录；ClaudeBar 会自动获取新的登录。";
+"error.token_refresh_failed_detail" = "无法刷新 Claude 登录（%@）。将自动重试。";
+"error.request_failed_detail" = "请求失败（%@）";
+"error.save_failed" = "已刷新 Claude 登录，但无法保存到钥匙串。正在重试。";
+"notification.login_title" = "ClaudeBar 已停止更新";
+"status.stale_title" = "未在更新";
+"status.stale_no_update" = "已有一段时间没有新数据。将自动重试。";
