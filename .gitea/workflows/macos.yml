@@ -3,8 +3,10 @@
 # its SSD is away, the runner is offline and the job waits in the queue; Gitea gives up on
 # it after 24 h.
 #
-# Pushes to main build, test and publish the app as the generic package `claudebar`
-# (owner fork, version = short commit SHA). Install it on a Mac with
+# Pushes to main, and runs started by hand from main with no `ref`, build, test and
+# publish the app as the generic package `claudebar` (owner fork, version = short commit
+# SHA). A version that already exists is kept, not replaced (tart-ci skips on 409), so a
+# rebuild of the same commit publishes nothing new. Install it on a Mac with
 #   bash ~/macos-ci/bin/install-build fork/claudebar --restart
 #
 # To check a branch that doesn't carry this file, run the workflow from main
@@ -48,7 +50,8 @@ jobs:
           REF: ${{ inputs.ref }}
           VM_CPUS: '4'
           VM_MEMORY: '4096'
-          UPLOAD_PACKAGE: ${{ gitea.event_name == 'push' && 'claudebar' || '' }}
+          # Only builds of main itself: not a branch check (`ref` set), not another branch
+          UPLOAD_PACKAGE: ${{ gitea.ref == 'refs/heads/main' && inputs.ref == '' && 'claudebar' || '' }}
           # Optional secret: a write:package token of the owner (fork), for when the job
           # token isn't allowed to publish packages. Empty when the secret doesn't exist.
           PACKAGE_TOKEN: ${{ secrets.PACKAGE_TOKEN }}
