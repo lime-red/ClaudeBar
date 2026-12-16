@@ -1,0 +1,58 @@
+# macOS build and test in a throwaway Tart VM on the build Mac (lazy_susan, runner label
+# macos-tart), through common/macos-ci. The VM work is .gitea/macos/ci.sh. When the Mac or
+# its SSD is away, the runner is offline and the job waits in the queue; Gitea gives up on
+# it after 24 h.
+#
+# Pushes to main build, test and publish the app as the generic package `claudebar`
+# (owner fork, version = short commit SHA). Install it on a Mac with
+#   bash ~/macos-ci/bin/install-build fork/claudebar --restart
+#
+# To check a branch that doesn't carry this file, run the workflow from main
+# (Actions -> macOS CI -> Run workflow) with the branch as `ref` (push it first). The
+# scripts come from main, the source from `ref`; the result is also posted on that
+# commit as the status `macos / build+test`.
+name: macOS CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Package.swift'
+      - 'Package.resolved'
+      - 'Sources/**'
+      - 'Tests/**'
+      - 'Resources/**'
+      - 'build.sh'
+      - '.gitea/macos/**'
+      - '.gitea/workflows/macos.yml'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch, tag or commit to build (empty = the branch you run from)'
+        required: false
+        default: ''
+
+# A backlog of pushes (after the Mac has been away) builds only the newest.
+concurrency:
+  group: macos-${{ gitea.ref }}-${{ inputs.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: macos-tart
+    timeout-minutes: 60
+    steps:
+      - name: swift test and ClaudeBar.zip in a Tart VM
+        env:
+          GITEA_TOKEN: ${{ gitea.token }}
+          REF: ${{ inputs.ref }}
+          VM_CPUS: '4'
+          VM_MEMORY: '4096'
+          UPLOAD_PACKAGE: ${{ gitea.event_name == 'push' && 'claudebar' || '' }}
+          # Optional secret: a write:package token of the owner (fork), for when the job
+          # token isn't allowed to publish packages. Empty when the secret doesn't exist.
+          PACKAGE_TOKEN: ${{ secrets.PACKAGE_TOKEN }}
+          # Optional secret: ClaudeBar's own signing certificate, made with
+          # bin/make-signing-cert. Without it the build stays ad-hoc signed.
+          SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+        run: bash ~/macos-ci/bin/tart-ci
