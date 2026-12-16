@@ -110,3 +110,12 @@
 "settings.notifications_denied" = "Turned off in System Settings > Notifications";
 "limit.opus_weekly" = "Opus weekly";
 "limit.model_weekly" = "%@ weekly";
+
+/* Refresh failures and stale data (v1.2) */
+"error.login_required_detail" = "Claude login expired (%@). Open Claude Code and log in again; ClaudeBar picks up the new login by itself.";
+"error.token_refresh_failed_detail" = "Couldn't refresh the Claude login (%@). Retrying automatically.";
+"error.request_failed_detail" = "Request failed (%@)";
+"error.save_failed" = "Refreshed the Claude login but couldn't save it to the Keychain. Retrying.";
+"notification.login_title" = "ClaudeBar stopped updating";
+"status.stale_title" = "Not updating";
+"status.stale_no_update" = "No new data for a while. Retrying automatically.";

@@ -27,6 +27,11 @@ struct UsageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let usage = service.usage {
+                // The numbers below are old: say why, instead of only showing them
+                if service.isStale {
+                    staleBanner
+                    divider
+                }
                 sectionHeader(L("section.plan_usage"), showPlan: true)
                 if let bucket = usage.fiveHour, bucket.hasData {
                     usageRow(
@@ -516,6 +521,27 @@ struct UsageView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(20)
+    }
+
+    private var staleBanner: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .font(.system(size: 13))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("status.stale_title"))
+                    .font(.system(size: 12, weight: .semibold))
+                Text(service.error ?? L("status.stale_no_update"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(Color.orange.opacity(0.08))
     }
 
     private func errorView(_ message: String) -> some View {
