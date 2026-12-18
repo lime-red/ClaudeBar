@@ -112,8 +112,8 @@
 "limit.model_weekly" = "%@ haftalık";
 
 /* Yenileme hataları ve eski veri (v1.2) */
-"error.login_required_detail" = "Claude oturumunun süresi doldu (%@). Claude Code'u açıp yeniden giriş yapın; ClaudeBar yeni oturumu kendiliğinden alır.";
-"error.token_refresh_failed_detail" = "Claude oturumu yenilenemedi (%@). Otomatik olarak tekrar denenecek.";
+"error.login_expired" = "Claude Code oturumunun süresi doldu. Claude Code'u açıp /login çalıştırın; ClaudeBar yeni oturumu kendiliğinden alır.";
+"error.refresh_retrying" = "Claude oturumu yenilenemedi. Otomatik olarak tekrar denenecek.";
 "error.request_failed_detail" = "İstek başarısız (%@)";
 "error.save_failed" = "Claude oturumu yenilendi ama Anahtar Zinciri'ne kaydedilemedi. Tekrar deneniyor.";
 "notification.login_title" = "ClaudeBar güncellenmiyor";
