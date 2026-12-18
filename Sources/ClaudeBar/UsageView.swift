@@ -536,6 +536,9 @@ struct UsageView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
+                if service.error != nil, let detail = service.errorDetail {
+                    errorDetailText(detail)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -545,10 +548,26 @@ struct UsageView: View {
     }
 
     private func errorView(_ message: String) -> some View {
-        Text(message)
-            .font(.system(size: 13))
-            .foregroundStyle(.secondary)
-            .padding(20)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(message)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail = service.errorDetail {
+                errorDetailText(detail)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+    }
+
+    /// The technical part of an error, small and selectable so it can be copied into an issue
+    private func errorDetailText(_ detail: String) -> some View {
+        Text(detail)
+            .font(.system(size: 10, design: .monospaced))
+            .foregroundStyle(.tertiary)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
     }
 }
 

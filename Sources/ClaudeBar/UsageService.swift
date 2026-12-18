@@ -14,7 +14,12 @@ final class UsageService {
     // MARK: - Public State
 
     private(set) var usage: UsageResponse?
-    private(set) var error: String?
+    /// Plain-language problem shown in the popover. Setting it clears `errorDetail`.
+    private(set) var error: String? {
+        didSet { errorDetail = nil }
+    }
+    /// Technical detail for `error` (HTTP status, OAuth code, server text), shown smaller
+    private(set) var errorDetail: String?
     private(set) var lastUpdate: Date?
     private(set) var isLoading = false
     private(set) var planType: String?
@@ -264,7 +269,8 @@ final class UsageService {
             refreshToken = pending.refreshToken
         }
         if refreshToken == deadRefreshToken {
-            error = L("error.login_required_detail", deadRefreshDetail ?? "")
+            error = L("error.login_expired")
+            errorDetail = deadRefreshDetail
             return nil
         }
         guard locked else {
@@ -273,7 +279,8 @@ final class UsageService {
         }
         guard backoff.allowsAttempt() else {
             if let lastRefreshFailure {
-                error = L("error.token_refresh_failed_detail", lastRefreshFailure)
+                error = L("error.refresh_retrying")
+                errorDetail = lastRefreshFailure
             }
             return nil
         }
@@ -342,11 +349,12 @@ final class UsageService {
         if failure.needsLogin {
             Self.log.error("token refresh refused, a new login is needed: \(detail, privacy: .public)")
             if deadRefreshToken != refreshToken {
-                notifier.send(title: L("notification.login_title"), body: L("error.login_required_detail", detail))
+                notifier.send(title: L("notification.login_title"), body: L("error.login_expired"))
             }
             deadRefreshToken = refreshToken
             deadRefreshDetail = detail
-            error = L("error.login_required_detail", detail)
+            error = L("error.login_expired")
+            errorDetail = detail
         } else {
             var retryAfter: TimeInterval?
             if case .rateLimited(let after) = failure { retryAfter = after }
@@ -355,7 +363,8 @@ final class UsageService {
             let failures = backoff.failures
             let wait = Int((backoff.notBefore?.timeIntervalSinceNow ?? 0).rounded())
             Self.log.error("token refresh failed (\(failures, privacy: .public) in a row; next try in \(wait, privacy: .public) s): \(detail, privacy: .public)")
-            error = L("error.token_refresh_failed_detail", detail)
+            error = L("error.refresh_retrying")
+            errorDetail = detail
         }
     }
 

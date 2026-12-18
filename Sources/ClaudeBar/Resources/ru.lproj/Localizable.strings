@@ -112,8 +112,8 @@
 "limit.model_weekly" = "%@ недельный";
 
 /* Ошибки обновления и устаревшие данные (v1.2) */
-"error.login_required_detail" = "Сессия Claude истекла (%@). Откройте Claude Code и войдите снова; ClaudeBar подхватит новую сессию сам.";
-"error.token_refresh_failed_detail" = "Не удалось обновить сессию Claude (%@). Повтор будет выполнен автоматически.";
+"error.login_expired" = "Сессия Claude Code истекла. Откройте Claude Code и выполните /login; ClaudeBar подхватит новую сессию сам.";
+"error.refresh_retrying" = "Не удалось обновить сессию Claude. Повтор будет выполнен автоматически.";
 "error.request_failed_detail" = "Запрос не выполнен (%@)";
 "error.save_failed" = "Сессия Claude обновлена, но не сохранена в Связку ключей. Повторяем.";
 "notification.login_title" = "ClaudeBar перестал обновляться";
