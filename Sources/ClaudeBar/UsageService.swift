@@ -209,13 +209,15 @@ final class UsageService {
         }
 
         var result = await client.fetchUsage(token: token)
+        // Before the refresh below, which may fail: a 401 ends a wait the refresh button skipped
+        usageBackoff.record(result)
         if result == .unauthorized {
             // expiresAt güncel olmasa da sunucu reddettiyse yenile ve bir kez daha dene
             Self.log.notice("usage API returned 401; refreshing the token")
             guard let fresh = await freshToken(replacing: snapshot) else { return }
             result = await client.fetchUsage(token: fresh)
+            usageBackoff.record(result)
         }
-        usageBackoff.record(result)
 
         switch result {
         case .success(let data):
