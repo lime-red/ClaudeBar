@@ -470,7 +470,7 @@ final class UsageService {
     private func notifyThresholds(for new: UsageResponse) {
         var tracked: [LimitAlerts.Tracked] = []
         if let bucket = new.fiveHour, bucket.hasData {
-            tracked.append(.init(key: "five_hour", name: L("limit.current_session"), bucket: bucket))
+            tracked.append(.init(key: "five_hour", name: L("limit.current_session"), bucket: bucket, within: "seven_day"))
         }
         if let bucket = new.sevenDay, bucket.hasData {
             tracked.append(.init(key: "seven_day", name: L("limit.weekly"), bucket: bucket))

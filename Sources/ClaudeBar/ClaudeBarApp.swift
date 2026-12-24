@@ -36,7 +36,7 @@ struct ClaudeBarApp: App {
             Image(systemName: attention || codex.isStale ? "exclamationmark.triangle" : "gauge.medium")
 
             if service.showPercentage,
-               let text = MenuBarText.make(claude: service.usage?.fiveHour?.percent, codex: codex.menuBarPercent) {
+               let text = MenuBarText.make(claude: service.usage?.fiveHour?.knownPercent, codex: codex.menuBarPercent) {
                 Text(text)
                     .font(.caption2)
                     .monospacedDigit()

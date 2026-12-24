@@ -166,6 +166,9 @@ struct UsageBucket: Codable, Equatable {
         Int((utilization ?? 0).rounded())
     }
 
+    /// `percent`, or nil when there's no data, so that unknown isn't shown as 0%
+    var knownPercent: Int? { hasData ? percent : nil }
+
     var resetDate: Date? {
         ISO8601.parse(resetsAt)
     }

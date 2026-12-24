@@ -131,7 +131,7 @@ Click the ⚙️ icon to configure:
 | Notify when 50% used | Send notification at 50% usage |
 | Notify when 75% used | Send notification at 75% usage |
 | Notify when limit reached | Send notification when limit is reached |
-| Notify when limit resets | Send notification when limit resets |
+| Notify when limit resets | Send notification when limit resets (a session reset is skipped while the weekly limit is used up) |
 
 ### About
 

@@ -9,6 +9,9 @@ final class LimitAlerts {
         let key: String
         let name: String
         let bucket: UsageBucket
+        /// Key of a limit that also has to have room before this one is any use: a fresh
+        /// session doesn't help while the week is used up
+        var within: String?
     }
 
     private let send: (_ title: String, _ body: String) -> Void
@@ -29,9 +32,12 @@ final class LimitAlerts {
 
     func check(_ tracked: [Tracked], settings: ThresholdSettings) {
         var next: [String: BucketSnapshot] = [:]
+        let usedUp = Set(tracked.filter { $0.bucket.percent >= 100 }.map(\.key))
         for item in tracked {
             let snapshot = BucketSnapshot(percent: item.bucket.percent, resetsAt: item.bucket.resetsAt)
             for event in UsageThresholds.events(previous: previous[item.key], current: snapshot, settings: settings) {
+                // Not worth announcing; the outer limit's own reset will be
+                if event == .reset, let outer = item.within, usedUp.contains(outer) { continue }
                 deliver(event, for: item)
             }
             next[item.key] = snapshot
