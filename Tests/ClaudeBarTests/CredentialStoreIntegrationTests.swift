@@ -65,4 +65,51 @@ final class CredentialStoreIntegrationTests: XCTestCase {
         XCTAssertEqual(snapshot.source, .plaintextFile)
         XCTAssertEqual(snapshot.oauth?.accessToken, "file")
     }
+
+    // MARK: - Saving a refresh
+
+    private func refreshed(replacing: String) -> CredentialStore.RefreshedTokens {
+        .init(accessToken: "new", refreshToken: "r-new", expiresAt: Date(timeIntervalSince1970: 1_900_000_000), replacing: replacing)
+    }
+
+    func testSaveUpdatesOnlyTheTokens() async throws {
+        try store.write(credentials(token: "old"), to: .plaintextFile)
+        let outcome = try await store.save(refreshed(replacing: "r-old"))
+        XCTAssertEqual(outcome, .saved)
+
+        let snapshot = try XCTUnwrap(store.read())
+        XCTAssertEqual(snapshot.oauth?.accessToken, "new")
+        XCTAssertEqual(snapshot.oauth?.refreshToken, "r-new")
+        XCTAssertEqual(snapshot.oauth?.subscriptionType, "max")
+        XCTAssertTrue(String(decoding: snapshot.raw, as: UTF8.self).contains("keep"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.storageLockPath.path))
+    }
+
+    /// #6: Claude Code logs in while we wait for the storage lock
+    func testSaveNeverOverwritesANewerLogin() async throws {
+        try store.write(credentials(token: "old"), to: .plaintextFile)
+        let claudeCode = try XCTUnwrap(DirectoryLock(path: store.storageLockPath).tryAcquire())
+        let store = self.store!
+        let tokens = refreshed(replacing: "r-old")
+        let saving = Task { try await store.save(tokens) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        try store.write(credentials(token: "login"), to: .plaintextFile)
+        claudeCode.release()
+
+        let outcome = try await saving.value
+        let snapshot = try XCTUnwrap(store.read())
+        XCTAssertEqual(outcome, .superseded(snapshot))
+        XCTAssertEqual(snapshot.raw, credentials(token: "login"))
+    }
+
+    func testSaveDoesNotBringBackALogout() async throws {
+        do {
+            _ = try await store.save(refreshed(replacing: "r-old"))
+            XCTFail("saved without a login")
+        } catch {
+            XCTAssertEqual(error as? CredentialStore.StoreError, .nothingStored)
+        }
+        XCTAssertNil(store.read())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.storageLockPath.path))
+    }
 }

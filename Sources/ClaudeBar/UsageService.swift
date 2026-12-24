@@ -109,18 +109,8 @@ final class UsageService {
     /// A refresh that succeeded but couldn't be written back to the store. The server may
     /// already have retired the old refresh token, and Claude Code shares the store, so
     /// losing these would log Claude Code out too. Kept in memory and written later.
-    private var unsaved: UnsavedRefresh?
+    private var unsaved: CredentialStore.RefreshedTokens?
     private var timer: Timer?
-
-    private struct UnsavedRefresh {
-        let raw: Data
-        let source: CredentialStore.Source
-        /// The refresh token in the store when we refreshed; if the store still has it, it's stale
-        let replacedRefreshToken: String
-        let accessToken: String
-        let refreshToken: String
-        let expiresAt: Date
-    }
 
     private static let log = Logger(subsystem: "com.claudebar.app", category: "auth")
 
@@ -167,10 +157,11 @@ final class UsageService {
         isLoading = true
         defer { isLoading = false }
 
-        guard let snapshot = await readCredentials() else {
+        guard var snapshot = await readCredentials() else {
             error = L("error.not_logged_in")
             return
         }
+        let pending = await retryUnsaved(current: &snapshot)
         guard let oauth = snapshot.oauth else {
             error = L("error.no_access_token")
             return
@@ -180,7 +171,7 @@ final class UsageService {
 
         var token = oauth.accessToken
         var expiresAt = oauth.expiresAt.map { Date(timeIntervalSince1970: $0 / 1000) }
-        if let pending = await retryUnsaved(current: snapshot) {
+        if let pending {
             // The store still holds the tokens we replaced; ours are the live ones
             token = pending.accessToken
             expiresAt = pending.expiresAt
@@ -250,8 +241,8 @@ final class UsageService {
     /// On failure it sets `error` to a message that carries the reason, logs it, and returns nil.
     private func freshToken(replacing stale: CredentialStore.Snapshot) async -> String? {
         let lock = DirectoryLock(path: store.refreshLockPath)
-        let locked = await lock.acquire(retries: 5, minDelay: 1.0, maxDelay: 2.0)
-        defer { if locked { lock.release() } }
+        let held = await lock.acquire(retries: 5, minDelay: 1.0, maxDelay: 2.0)
+        defer { held?.release() }
 
         guard let current = await readCredentials(), let oauth = current.oauth else {
             error = L("error.not_logged_in")
@@ -268,10 +259,8 @@ final class UsageService {
             return nil
         }
         // An earlier refresh that couldn't be saved holds the live refresh token
-        var base = current.raw
         var refreshToken = storedRefreshToken
-        if let pending = unsaved, pending.replacedRefreshToken == storedRefreshToken {
-            base = pending.raw
+        if let pending = unsaved, pending.replacing == storedRefreshToken {
             refreshToken = pending.refreshToken
         }
         if refreshToken == deadRefreshToken {
@@ -279,7 +268,7 @@ final class UsageService {
             errorDetail = deadRefreshDetail
             return nil
         }
-        guard locked else {
+        guard held != nil else {
             error = L("error.refresh_in_progress")
             return nil
         }
@@ -316,36 +305,27 @@ final class UsageService {
         recovered(reason: "refresh succeeded")
 
         let expiresAt = Date().addingTimeInterval(TimeInterval(expiresIn))
-        let newRefreshToken = response.refreshToken ?? refreshToken
-        let merged: Data
+        let tokens = CredentialStore.RefreshedTokens(
+            accessToken: response.accessToken,
+            refreshToken: response.refreshToken ?? refreshToken,
+            expiresAt: expiresAt,
+            replacing: storedRefreshToken
+        )
+        // The server may already have retired the old refresh token, and Claude Code reads
+        // the same store. Until the new tokens are saved, keep them, use them, and retry on
+        // the next poll.
+        unsaved = tokens
         do {
-            merged = try CredentialMerger.merge(
-                raw: base,
-                accessToken: response.accessToken,
-                refreshToken: newRefreshToken,
-                expiresAt: expiresAt
-            )
+            switch try await store.save(tokens) {
+            case .saved:
+                unsaved = nil
+            case .superseded(let newer):
+                Self.log.notice("dropping the refreshed tokens: the store has newer credentials")
+                unsaved = nil
+                return newer.oauth?.accessToken ?? response.accessToken
+            }
         } catch {
-            Self.log.error("token refresh: couldn't merge the new tokens into the stored record: \(String(describing: error), privacy: .public)")
-            return response.accessToken
-        }
-
-        do {
-            try await writeCredentials(merged, to: current.source)
-            unsaved = nil
-        } catch {
-            // The server may already have retired the old refresh token, and Claude Code
-            // reads the same store. Keep the new tokens, use them, and retry the write on
-            // the next poll.
             Self.log.error("token refresh: couldn't save the new tokens (\(String(describing: error), privacy: .public)); keeping them in memory")
-            unsaved = UnsavedRefresh(
-                raw: merged,
-                source: current.source,
-                replacedRefreshToken: storedRefreshToken,
-                accessToken: response.accessToken,
-                refreshToken: newRefreshToken,
-                expiresAt: expiresAt
-            )
         }
         return response.accessToken
     }
@@ -384,22 +364,26 @@ final class UsageService {
         deadRefreshDetail = nil
     }
 
-    /// Writes back a refresh that couldn't be saved before. Returns it while the store
-    /// still holds the tokens it replaced, so the caller uses it; drops it once the store
-    /// has moved on (Claude Code refreshed or logged in since).
-    private func retryUnsaved(current: CredentialStore.Snapshot) async -> UnsavedRefresh? {
+    /// Tries again to save a refresh that couldn't be saved before. Returns its tokens, the
+    /// live ones, unless the store has moved on (Claude Code refreshed or logged in since):
+    /// then they're dropped, and `current` becomes what the store holds now.
+    private func retryUnsaved(current: inout CredentialStore.Snapshot) async -> CredentialStore.RefreshedTokens? {
         guard let pending = unsaved else { return nil }
-        guard current.oauth?.refreshToken == pending.replacedRefreshToken else {
-            Self.log.notice("dropping unsaved tokens: the store has newer credentials")
-            unsaved = nil
-            return nil
-        }
         do {
-            try await writeCredentials(pending.raw, to: pending.source)
-            Self.log.notice("saved the tokens from an earlier refresh")
-            unsaved = nil
+            switch try await store.save(pending) {
+            case .saved:
+                Self.log.notice("saved the tokens from an earlier refresh")
+                unsaved = nil
+            case .superseded(let newer):
+                Self.log.notice("dropping unsaved tokens: the store has newer credentials")
+                unsaved = nil
+                current = newer
+                return nil
+            }
         } catch {
             Self.log.error("still can't save the refreshed tokens: \(String(describing: error), privacy: .public)")
+            // Not saved, but what we read may already be a newer login: that one wins
+            if current.oauth?.refreshToken != pending.replacing { return nil }
         }
         return pending
     }
@@ -410,18 +394,6 @@ final class UsageService {
     private func readCredentials() async -> CredentialStore.Snapshot? {
         let store = self.store
         return await Task.detached(priority: .userInitiated) { store.read() }.value
-    }
-
-    /// Yazma, Claude Code'un depo kilidi altında yapılır; kilit alınamazsa yazılmaz,
-    /// çünkü yarım kalmış bir Claude Code yazmasının üzerine binmek kaydı bozabilir.
-    private func writeCredentials(_ raw: Data, to source: CredentialStore.Source) async throws {
-        let lock = DirectoryLock(path: store.storageLockPath)
-        let locked = await lock.acquire(retries: 10, minDelay: 0.1, maxDelay: 1.0)
-        guard locked else { throw CredentialStore.StoreError.fileWriteFailed("storage lock busy") }
-        defer { lock.release() }
-
-        let store = self.store
-        try await Task.detached(priority: .userInitiated) { try store.write(raw, to: source) }.value
     }
 
     // MARK: - Polling

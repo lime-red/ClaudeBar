@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import os
 
 /// Claude Code'un sakladığı OAuth kimlik bilgilerine erişim katmanı.
 ///
@@ -26,6 +27,10 @@ struct CredentialStore: Sendable {
     enum StoreError: Error, Equatable {
         case securityFailed(Int32)
         case fileWriteFailed(String)
+        case storageLockBusy
+        case storageLockLost
+        /// No readable credentials to update: logged out, or the Keychain can't be read
+        case nothingStored
     }
 
     static let defaultServiceName = "Claude Code-credentials"
@@ -179,6 +184,50 @@ struct CredentialStore: Sendable {
         }
     }
 
+    // MARK: - Saving a refresh
+
+    /// The tokens from a successful refresh, and the refresh token they replace
+    struct RefreshedTokens: Equatable, Sendable {
+        let accessToken: String
+        let refreshToken: String
+        let expiresAt: Date
+        /// The refresh token in the store when we refreshed. If the store has another one,
+        /// someone logged in or refreshed since, and theirs wins.
+        let replacing: String
+    }
+
+    enum SaveOutcome: Equatable, Sendable {
+        case saved
+        /// The store has moved on; these are its credentials now, and nothing was written
+        case superseded(Snapshot)
+    }
+
+    /// Writes refreshed tokens into the stored record. Reads, compares and writes under
+    /// Claude Code's storage lock, so a login it completes meanwhile is never overwritten,
+    /// and only the token fields change in whatever the record holds by then.
+    /// Throws if it couldn't save; the caller must then keep the tokens.
+    func save(_ tokens: RefreshedTokens) async throws -> SaveOutcome {
+        guard let lock = await DirectoryLock(path: storageLockPath).acquire(retries: 10, minDelay: 0.1, maxDelay: 1.0) else {
+            throw StoreError.storageLockBusy
+        }
+        defer { lock.release() }
+        // `security` can block, on a Keychain prompt for example: keep it off the caller's thread
+        return try await Task.detached(priority: .userInitiated) { [self] in
+            guard let current = read(), let oauth = current.oauth else { throw StoreError.nothingStored }
+            guard oauth.refreshToken == tokens.replacing else { return .superseded(current) }
+            let merged = try CredentialMerger.merge(
+                raw: current.raw,
+                accessToken: tokens.accessToken,
+                refreshToken: tokens.refreshToken,
+                expiresAt: tokens.expiresAt
+            )
+            // The lock may have been lost while `security` waited or the Mac slept
+            guard lock.isHeld else { throw StoreError.storageLockLost }
+            try write(merged, to: current.source)
+            return .saved
+        }.value
+    }
+
     // MARK: - security süreci
 
     private func runSecurity(_ arguments: [String], stdin: String? = nil) -> (status: Int32, stdout: Data) {
@@ -215,50 +264,102 @@ struct CredentialStore: Sendable {
 
 /// proper-lockfile ile uyumlu dizin kilidi. Claude Code aynı kütüphaneyi kullanır:
 /// mkdir atomik olduğu için kilit anlamına gelir, dizinin mtime'ı bayatlık ölçüsüdür.
+///
+/// Claude Code touches the locks it holds every 5 s and takes over one that hasn't been
+/// touched for a while, so a held lock must be kept fresh: see `Held`.
 struct DirectoryLock: Sendable {
     let path: URL
     /// Bu süreden eski kilit sahibinin öldüğü varsayılır ve kilit kırılır
     let staleAfter: TimeInterval
+    /// How often a held lock is touched
+    let touchEvery: TimeInterval
 
-    init(path: URL, staleAfter: TimeInterval = 15) {
+    init(path: URL, staleAfter: TimeInterval = 15, touchEvery: TimeInterval = 3) {
         self.path = path
         self.staleAfter = staleAfter
+        self.touchEvery = touchEvery
     }
 
     /// Kilidi almayı dener; her başarısız denemede min ile max arasında rastgele bekler
-    func acquire(retries: Int, minDelay: TimeInterval, maxDelay: TimeInterval) async -> Bool {
+    func acquire(retries: Int, minDelay: TimeInterval, maxDelay: TimeInterval) async -> Held? {
         for attempt in 0...retries {
-            if tryAcquire() { return true }
+            if let held = tryAcquire() { return held }
             guard attempt < retries else { break }
             let delay = Double.random(in: minDelay...maxDelay)
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
         }
-        return false
+        return nil
     }
 
     /// Tek deneme, bekleme yok
-    func tryAcquire() -> Bool {
+    func tryAcquire() -> Held? {
         let manager = FileManager.default
         do {
             try manager.createDirectory(at: path, withIntermediateDirectories: false)
-            return true
         } catch let error as CocoaError where error.code == .fileWriteFileExists {
-            guard isStale() else { return false }
+            guard isStale() else { return nil }
             // Bayat kilidi temizle ve hemen yeniden dene; ikinci deneme de dolu ise başka süreç kaptı demektir
             try? manager.removeItem(at: path)
-            return (try? manager.createDirectory(at: path, withIntermediateDirectories: false)) != nil
+            guard (try? manager.createDirectory(at: path, withIntermediateDirectories: false)) != nil else { return nil }
         } catch {
-            return false
+            return nil
         }
-    }
-
-    func release() {
-        try? FileManager.default.removeItem(at: path)
+        return Held(path: path, touchEvery: touchEvery)
     }
 
     private func isStale() -> Bool {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: path.path),
               let modified = attributes[.modificationDate] as? Date else { return false }
         return Date().timeIntervalSince(modified) > staleAfter
+    }
+
+    /// A lock we hold. Touches it until `release()`, so nobody takes it for abandoned.
+    /// Works through an open handle on the directory we made: if someone did take over (we
+    /// can't touch it while the Mac sleeps), their lock is neither touched nor removed.
+    final class Held: Sendable {
+        private let path: URL
+        private let descriptor: Int32
+        private let timer: any DispatchSourceTimer
+        /// Runs the touches and the release one at a time
+        private let queue = DispatchQueue(label: "com.claudebar.lock")
+        private let released = OSAllocatedUnfairLock(initialState: false)
+
+        fileprivate init?(path: URL, touchEvery: TimeInterval) {
+            let descriptor = open(path.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+            guard descriptor >= 0 else {
+                rmdir(path.path)
+                return nil
+            }
+            self.path = path
+            self.descriptor = descriptor
+            timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.schedule(deadline: .now() + touchEvery, repeating: touchEvery)
+            timer.setEventHandler { futimes(descriptor, nil) }
+            // Closed only once no touch can run any more, so the number can't be reused under one
+            timer.setCancelHandler { close(descriptor) }
+            timer.activate()
+        }
+
+        deinit { release() }
+
+        /// Whether the lock on disk is still the one we made
+        var isHeld: Bool {
+            released.withLock { !$0 && ownsPath() }
+        }
+
+        func release() {
+            released.withLock { done in
+                guard !done else { return }
+                done = true
+                if ownsPath() { rmdir(path.path) }
+                timer.cancel()
+            }
+        }
+
+        private func ownsPath() -> Bool {
+            var ours = stat(), current = stat()
+            guard fstat(descriptor, &ours) == 0, lstat(path.path, &current) == 0 else { return false }
+            return ours.st_dev == current.st_dev && ours.st_ino == current.st_ino
+        }
     }
 }
