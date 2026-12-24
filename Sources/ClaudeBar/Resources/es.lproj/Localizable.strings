@@ -45,7 +45,7 @@
 
 /* About */
 "about.title" = "Acerca de";
-"about.description" = "Una aplicación ligera de barra de menú para monitorear los límites de uso de Claude.";
+"about.description" = "Una aplicación ligera de barra de menú para monitorear los límites de uso de Claude y Codex.";
 "about.created_by" = "Creado por";
 "about.github" = "GitHub";
 "about.report_issue" = "Reportar problema";
@@ -78,7 +78,7 @@
 "notification.limit_body" = "Has alcanzado tu %@.";
 "notification.limit_body_resets" = "Has alcanzado tu %@. Se restablece en %@.";
 "notification.reset_title" = "Límite restablecido";
-"notification.reset_body" = "Tu %@ se ha restablecido. Puedes seguir usando Claude.";
+"notification.reset_body" = "Tu %@ se ha restablecido. Puedes seguir usando %@.";
 "notification.test_50_body" = "Has usado el 50% del límite de tu sesión actual.";
 "notification.test_75_body" = "Has usado el 75% del límite de tu sesión actual.";
 "notification.test_limit_body" = "Has alcanzado el límite de tu sesión actual. Se restablece en %@.";
@@ -119,3 +119,16 @@
 "notification.login_title" = "ClaudeBar dejó de actualizarse";
 "status.stale_title" = "Sin actualizar";
 "status.stale_no_update" = "Hace un rato que no llegan datos nuevos. Reintentando automáticamente.";
+
+/* Codex */
+"codex.section" = "Límites de uso del plan Codex";
+"codex.weekly" = "Semanal";
+"codex.no_limits" = "Codex no informó ningún límite de sesión ni semanal.";
+"codex.limit.session" = "límite de sesión de Codex";
+"codex.limit.weekly" = "límite semanal de Codex";
+"codex.error.not_found" = "No se encuentra Codex en la ruta indicada en Ajustes.";
+"codex.error.login" = "Codex necesita una sesión de ChatGPT. Ejecuta 'codex login' en Terminal; ClaudeBar la detecta por sí solo.";
+"codex.error.retrying" = "No se pudieron leer los límites de Codex. Se reintentará automáticamente.";
+"settings.codex_show" = "Mostrar Codex";
+"settings.codex_path" = "Ruta de codex";
+"settings.codex_path_auto" = "Automática (Intro guarda)";

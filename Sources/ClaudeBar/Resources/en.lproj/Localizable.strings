@@ -45,7 +45,7 @@
 
 /* About */
 "about.title" = "About";
-"about.description" = "A lightweight menu bar app for monitoring Claude usage limits.";
+"about.description" = "A lightweight menu bar app for monitoring Claude and Codex usage limits.";
 "about.created_by" = "Created by";
 "about.github" = "GitHub";
 "about.report_issue" = "Report Issue";
@@ -78,7 +78,7 @@
 "notification.limit_body" = "You've reached your %@.";
 "notification.limit_body_resets" = "You've reached your %@. Resets in %@.";
 "notification.reset_title" = "Limit Reset";
-"notification.reset_body" = "Your %@ has been reset. You can continue using Claude.";
+"notification.reset_body" = "Your %@ has been reset. You can continue using %@.";
 "notification.test_50_body" = "You've used 50% of your current session limit.";
 "notification.test_75_body" = "You've used 75% of your current session limit.";
 "notification.test_limit_body" = "You've reached your current session limit. Resets in %@.";
@@ -119,3 +119,16 @@
 "notification.login_title" = "ClaudeBar stopped updating";
 "status.stale_title" = "Not updating";
 "status.stale_no_update" = "No new data for a while. Retrying automatically.";
+
+/* Codex */
+"codex.section" = "Codex plan usage limits";
+"codex.weekly" = "Weekly";
+"codex.no_limits" = "Codex reported no session or weekly limit.";
+"codex.limit.session" = "Codex session limit";
+"codex.limit.weekly" = "Codex weekly limit";
+"codex.error.not_found" = "Can't find Codex at the path in Settings.";
+"codex.error.login" = "Codex needs a ChatGPT login. Run 'codex login' in Terminal; ClaudeBar picks it up by itself.";
+"codex.error.retrying" = "Couldn't read the Codex limits. Retrying automatically.";
+"settings.codex_show" = "Show Codex";
+"settings.codex_path" = "Path to codex";
+"settings.codex_path_auto" = "Automatic (Return to save)";

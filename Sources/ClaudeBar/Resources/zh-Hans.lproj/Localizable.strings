@@ -45,7 +45,7 @@
 
 /* About */
 "about.title" = "关于";
-"about.description" = "一款用于监控 Claude 使用限额的轻量级菜单栏应用。";
+"about.description" = "一款用于监控 Claude 和 Codex 使用限额的轻量级菜单栏应用。";
 "about.created_by" = "开发者";
 "about.github" = "GitHub";
 "about.report_issue" = "报告问题";
@@ -78,7 +78,7 @@
 "notification.limit_body" = "您已达到 %@ 限额。";
 "notification.limit_body_resets" = "您已达到 %@ 限额。将在 %@ 后重置。";
 "notification.reset_title" = "限额已重置";
-"notification.reset_body" = "您的 %@ 已重置。您可以继续使用 Claude。";
+"notification.reset_body" = "您的 %@ 已重置。您可以继续使用 %@。";
 "notification.test_50_body" = "您已使用当前会话限额的 50%。";
 "notification.test_75_body" = "您已使用当前会话限额的 75%。";
 "notification.test_limit_body" = "您已达到当前会话限额。将在 %@ 后重置。";
@@ -119,3 +119,16 @@
 "notification.login_title" = "ClaudeBar 已停止更新";
 "status.stale_title" = "未在更新";
 "status.stale_no_update" = "已有一段时间没有新数据。将自动重试。";
+
+/* Codex */
+"codex.section" = "Codex 计划使用限额";
+"codex.weekly" = "每周";
+"codex.no_limits" = "Codex 未报告会话或每周限额。";
+"codex.limit.session" = "Codex 会话限额";
+"codex.limit.weekly" = "Codex 每周限额";
+"codex.error.not_found" = "在设置中的路径找不到 Codex。";
+"codex.error.login" = "Codex 需要 ChatGPT 登录。请在终端运行 'codex login'；ClaudeBar 会自动获取新的登录。";
+"codex.error.retrying" = "无法读取 Codex 限额。将自动重试。";
+"settings.codex_show" = "显示 Codex";
+"settings.codex_path" = "codex 路径";
+"settings.codex_path_auto" = "自动（按回车保存）";

@@ -86,13 +86,17 @@ final class UsageService {
         didSet { UserDefaults.standard.set(notifyOnReset, forKey: "notifyOnReset") }
     }
 
+    /// The notification switches; they apply to Codex's limits too
+    var thresholdSettings: ThresholdSettings {
+        ThresholdSettings(at50: notifyAt50, at75: notifyAt75, at100: notifyAt100, onReset: notifyOnReset)
+    }
+
     // MARK: - Dependencies
 
     private let store: CredentialStore
     private let client: OAuthClient
     private let notifier: Notifier
-    /// Kova anahtarı → son görülen durum; eşik geçişleri buradan hesaplanır
-    private var previous: [String: BucketSnapshot] = [:]
+    private let alerts: LimitAlerts
     /// Sunucunun invalid_grant dediği refresh token; aynı token ile her yoklamada tekrar denemek anlamsız
     private var deadRefreshToken: String?
     /// The reason the dead refresh token was refused, shown until Claude Code logs in again
@@ -121,10 +125,11 @@ final class UsageService {
 
     // MARK: - Lifecycle
 
-    init() {
+    init(notifier: Notifier) {
         store = CredentialStore()
         client = OAuthClient()
-        notifier = Notifier()
+        self.notifier = notifier
+        alerts = LimitAlerts(notifier: notifier)
 
         let defaults = UserDefaults.standard
         showPercentage = defaults.object(forKey: "showPercentage") as? Bool ?? true
@@ -454,58 +459,28 @@ final class UsageService {
     /// İzlenen her kova için önceki durumla karşılaştırıp bildirim üretir.
     /// Kova anahtarı API alan adıdır; model bazlı kovalar model adıyla anahtarlanır.
     private func notifyThresholds(for new: UsageResponse) {
-        let settings = ThresholdSettings(at50: notifyAt50, at75: notifyAt75, at100: notifyAt100, onReset: notifyOnReset)
-
-        var tracked: [(key: String, name: String, bucket: UsageBucket)] = []
+        var tracked: [LimitAlerts.Tracked] = []
         if let bucket = new.fiveHour, bucket.hasData {
-            tracked.append(("five_hour", L("limit.current_session"), bucket))
+            tracked.append(.init(key: "five_hour", name: L("limit.current_session"), product: "Claude", bucket: bucket))
         }
         if let bucket = new.sevenDay, bucket.hasData {
-            tracked.append(("seven_day", L("limit.weekly"), bucket))
+            tracked.append(.init(key: "seven_day", name: L("limit.weekly"), product: "Claude", bucket: bucket))
         }
         if let bucket = new.sevenDaySonnet, bucket.hasData {
-            tracked.append(("seven_day_sonnet", L("limit.sonnet_weekly"), bucket))
+            tracked.append(.init(key: "seven_day_sonnet", name: L("limit.sonnet_weekly"), product: "Claude", bucket: bucket))
         }
         if let bucket = new.sevenDayOpus, bucket.hasData {
-            tracked.append(("seven_day_opus", L("limit.opus_weekly"), bucket))
+            tracked.append(.init(key: "seven_day_opus", name: L("limit.opus_weekly"), product: "Claude", bucket: bucket))
         }
         for limit in new.modelLimits {
             guard let name = limit.modelName else { continue }
-            tracked.append(("model:\(name.lowercased())", L("limit.model_weekly", name), limit.bucket))
+            tracked.append(.init(key: "model:\(name.lowercased())", name: L("limit.model_weekly", name), product: "Claude", bucket: limit.bucket))
         }
         if let extra = new.extraUsage, extra.isEnabled {
             let bucket = UsageBucket(utilization: Double(extra.percent), resetsAt: nil)
-            tracked.append(("extra_usage", L("limit.extra_usage"), bucket))
+            tracked.append(.init(key: "extra_usage", name: L("limit.extra_usage"), product: "Claude", bucket: bucket))
         }
 
-        var next: [String: BucketSnapshot] = [:]
-        for item in tracked {
-            let snapshot = BucketSnapshot(percent: item.bucket.percent, resetsAt: item.bucket.resetsAt)
-            let events = UsageThresholds.events(previous: previous[item.key], current: snapshot, settings: settings)
-            for event in events {
-                deliver(event, limitName: item.name, bucket: item.bucket)
-            }
-            next[item.key] = snapshot
-        }
-        previous = next
-    }
-
-    private func deliver(_ event: UsageEvent, limitName: String, bucket: UsageBucket) {
-        switch event {
-        case .reached50:
-            notifier.send(title: L("notification.50_title"), body: L("notification.50_body", limitName))
-        case .reached75:
-            notifier.send(title: L("notification.75_title"), body: L("notification.75_body", limitName))
-        case .limitReached:
-            let body: String
-            if let remaining = bucket.remainingText() {
-                body = L("notification.limit_body_resets", limitName, remaining)
-            } else {
-                body = L("notification.limit_body", limitName)
-            }
-            notifier.send(title: L("notification.limit_title"), body: body)
-        case .reset:
-            notifier.send(title: L("notification.reset_title"), body: L("notification.reset_body", limitName))
-        }
+        alerts.check(tracked, settings: thresholdSettings)
     }
 }

@@ -1,0 +1,53 @@
+import Foundation
+
+/// Compares each limit with the previous poll and sends the threshold notifications.
+/// Use one instance per service: every check replaces the whole history, so a shared one
+/// would forget the other service's limits.
+@MainActor
+final class LimitAlerts {
+    struct Tracked {
+        let key: String
+        let name: String
+        /// "Claude" or "Codex"
+        let product: String
+        let bucket: UsageBucket
+    }
+
+    private let notifier: Notifier
+    private var previous: [String: BucketSnapshot] = [:]
+
+    init(notifier: Notifier) {
+        self.notifier = notifier
+    }
+
+    func check(_ tracked: [Tracked], settings: ThresholdSettings) {
+        var next: [String: BucketSnapshot] = [:]
+        for item in tracked {
+            let snapshot = BucketSnapshot(percent: item.bucket.percent, resetsAt: item.bucket.resetsAt)
+            for event in UsageThresholds.events(previous: previous[item.key], current: snapshot, settings: settings) {
+                deliver(event, for: item)
+            }
+            next[item.key] = snapshot
+        }
+        previous = next
+    }
+
+    private func deliver(_ event: UsageEvent, for item: Tracked) {
+        switch event {
+        case .reached50:
+            notifier.send(title: L("notification.50_title"), body: L("notification.50_body", item.name))
+        case .reached75:
+            notifier.send(title: L("notification.75_title"), body: L("notification.75_body", item.name))
+        case .limitReached:
+            let body: String
+            if let remaining = item.bucket.remainingText() {
+                body = L("notification.limit_body_resets", item.name, remaining)
+            } else {
+                body = L("notification.limit_body", item.name)
+            }
+            notifier.send(title: L("notification.limit_title"), body: body)
+        case .reset:
+            notifier.send(title: L("notification.reset_title"), body: L("notification.reset_body", item.name, item.product))
+        }
+    }
+}
