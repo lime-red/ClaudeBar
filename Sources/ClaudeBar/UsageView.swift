@@ -489,7 +489,8 @@ struct UsageView: View {
                 .controlSize(.mini)
             }
 
-            if service.notificationsDenied {
+            switch service.notificationProblem {
+            case .denied:
                 HStack {
                     Text(L("settings.notifications_denied"))
                         .font(.system(size: 11))
@@ -502,6 +503,16 @@ struct UsageView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
                 }
+            case .failed(let detail):
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("settings.notifications_failed"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    errorDetailText(detail)
+                }
+            case nil:
+                EmptyView()
             }
 
             SettingsRow(title: L("settings.notify_50")) {

@@ -3,6 +3,24 @@ import AppKit
 import os
 import UserNotifications
 
+/// Why notifications don't appear, shown in Settings
+enum NotificationProblem: Equatable, Sendable {
+    /// The user turned them off
+    case denied
+    /// Anything else, with macOS's own description
+    case failed(String)
+
+    /// Once the user has declined (or just closed) macOS's prompt, asking again doesn't
+    /// return false: it throws notificationsNotAllowed, at every launch
+    init(_ error: Error) {
+        if (error as? UNError)?.code == .notificationsNotAllowed {
+            self = .denied
+        } else {
+            self = .failed(error.localizedDescription)
+        }
+    }
+}
+
 /// Sistem bildirimlerini gönderir.
 ///
 /// Uygulama bir .app paketi içinde çalışıyorsa UNUserNotificationCenter kullanılır:
@@ -20,14 +38,18 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center?.delegate = self
     }
 
-    /// İzin ister. Merkez yoksa nil, kullanıcı reddettiyse false döner.
-    func requestAuthorization() async -> Bool? {
+    /// Called after each attempt to send: nil when macOS took the notification
+    var onResult: ((NotificationProblem?) -> Void)?
+
+    /// Asks for permission. Returns what stands in the way, or nil if nothing does (or
+    /// there is no app bundle, where AppleScript needs no permission).
+    func requestAuthorization() async -> NotificationProblem? {
         guard let center else { return nil }
         do {
-            return try await center.requestAuthorization(options: [.alert, .sound])
+            return try await center.requestAuthorization(options: [.alert, .sound]) ? nil : .denied
         } catch {
             Self.log.error("notification permission: \(String(describing: error), privacy: .public)")
-            return Self.isDenial(error) ? false : nil
+            return NotificationProblem(error)
         }
     }
 
@@ -35,12 +57,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func isDenied() async -> Bool? {
         guard let center else { return nil }
         return await center.notificationSettings().authorizationStatus == .denied
-    }
-
-    /// Once the user has declined (or just closed) macOS's prompt, asking again doesn't
-    /// return false: it throws this error, at every launch
-    nonisolated static func isDenial(_ error: Error) -> Bool {
-        (error as? UNError)?.code == .notificationsNotAllowed
     }
 
     func send(title: String, body: String) {
@@ -58,8 +74,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center.add(request) { error in
             // No AppleScript fallback here: macOS drops its notifications from an app that
             // has used UNUserNotificationCenter
-            guard let error else { return }
-            Self.log.error("notification not sent: \(String(describing: error), privacy: .public)")
+            if let error {
+                Self.log.error("notification not sent: \(String(describing: error), privacy: .public)")
+            }
+            let problem = error.map(NotificationProblem.init)
+            Task { @MainActor in self.onResult?(problem) }
         }
     }
 

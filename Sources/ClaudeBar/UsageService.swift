@@ -24,8 +24,8 @@ final class UsageService {
     private(set) var isLoading = false
     private(set) var planType: String?
     private(set) var languageRefreshID = 0
-    /// Kullanıcı bildirim iznini reddettiyse true; ayarlar panelinde uyarı gösterilir
-    private(set) var notificationsDenied = false
+    /// Why notifications don't appear; Settings shows a warning while it's set
+    private(set) var notificationProblem: NotificationProblem?
 
     /// The shown numbers are out of date: the last refresh failed, or nothing has come
     /// in for a while. The menu bar icon and a banner in the popover say so.
@@ -141,11 +141,10 @@ final class UsageService {
         let langRaw = defaults.string(forKey: "appLanguage") ?? "system"
         appLanguage = AppLanguage(rawValue: langRaw) ?? .system
 
+        notifier.onResult = { [weak self] in self?.notificationProblem = $0 }
         Task { [weak self] in
             guard let self else { return }
-            if let granted = await notifier.requestAuthorization() {
-                notificationsDenied = !granted
-            }
+            notificationProblem = await notifier.requestAuthorization()
         }
         Task { await refresh() }
         startPolling()
@@ -440,7 +439,12 @@ final class UsageService {
 
     /// Checks again, since the permission can change in System Settings while we run
     func updateNotificationStatus() async {
-        if let denied = await notifier.isDenied() { notificationsDenied = denied }
+        guard let denied = await notifier.isDenied() else { return }
+        if denied {
+            notificationProblem = .denied
+        } else if notificationProblem == .denied {
+            notificationProblem = nil
+        }
     }
 
     func sendTestNotification() {

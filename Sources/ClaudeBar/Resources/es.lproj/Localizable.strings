@@ -136,3 +136,4 @@
 
 /* Notification permission */
 "settings.notifications_open" = "Abrir";
+"settings.notifications_failed" = "macOS no pudo entregar una notificación.";

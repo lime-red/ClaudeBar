@@ -136,3 +136,4 @@
 
 /* Notification permission */
 "settings.notifications_open" = "Aç";
+"settings.notifications_failed" = "macOS bir bildirimi iletemedi.";

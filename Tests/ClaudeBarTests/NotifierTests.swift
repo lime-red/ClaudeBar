@@ -7,11 +7,13 @@ final class NotifierTests: XCTestCase {
     func testNotAllowedErrorMeansTheUserTurnedNotificationsOff() {
         // What macOS returns after the prompt was declined, as it arrives from the system
         let error = NSError(domain: UNErrorDomain, code: UNError.Code.notificationsNotAllowed.rawValue)
-        XCTAssertTrue(Notifier.isDenial(error))
+        XCTAssertEqual(NotificationProblem(error), .denied)
     }
 
-    func testOtherErrorsAreNotADenial() {
-        XCTAssertFalse(Notifier.isDenial(NSError(domain: UNErrorDomain, code: UNError.Code.notificationInvalidNoContent.rawValue)))
-        XCTAssertFalse(Notifier.isDenial(URLError(.timedOut)))
+    func testOtherErrorsAreReportedWithTheirDescription() {
+        let error = NSError(domain: NSCocoaErrorDomain, code: 4097, userInfo: [NSLocalizedDescriptionKey: "connection lost"])
+        XCTAssertEqual(NotificationProblem(error), .failed("connection lost"))
+        let other = NSError(domain: UNErrorDomain, code: UNError.Code.notificationInvalidNoContent.rawValue)
+        XCTAssertNotEqual(NotificationProblem(other), .denied)
     }
 }
