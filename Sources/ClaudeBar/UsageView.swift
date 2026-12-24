@@ -34,11 +34,12 @@ struct UsageView: View {
             // The footer stays put; what's above it scrolls when the screen is too short
             CappedHeight(maxHeight: maxPanelHeight) {
                 ScrollView(.vertical) {
-                    panels.onGeometryChange(for: Bool.self) { [maxPanelHeight] in
-                        $0.size.height > maxPanelHeight + 0.5
-                    } action: {
-                        panelsOverflow = $0
-                    }
+                    // Not onGeometryChange, which needs the Xcode 16 SDK to build
+                    panels.background(GeometryReader { geo in
+                        Color.clear.onChange(of: geo.size.height > maxPanelHeight + 0.5, initial: true) { _, overflow in
+                            panelsOverflow = overflow
+                        }
+                    })
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 // While the window grows or shrinks, the content is briefly taller than it.
