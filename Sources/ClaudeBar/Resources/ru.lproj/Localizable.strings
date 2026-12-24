@@ -46,6 +46,7 @@
 /* About */
 "about.title" = "О программе";
 "about.description" = "Лёгкое приложение в строке меню для мониторинга лимитов использования Claude.";
+"about.description_codex" = "Лёгкое приложение в строке меню для мониторинга лимитов использования Claude и Codex.";
 "about.created_by" = "Разработчик";
 "about.github" = "GitHub";
 "about.report_issue" = "Сообщить о проблеме";
@@ -78,7 +79,7 @@
 "notification.limit_body" = "Вы достигли лимита: %@.";
 "notification.limit_body_resets" = "Вы достигли лимита: %@. Сброс через %@.";
 "notification.reset_title" = "Лимит сброшен";
-"notification.reset_body" = "Ваш лимит (%@) сброшен. Вы можете продолжить использование Claude.";
+"notification.reset_body" = "Ваш лимит (%@) сброшен.";
 "notification.test_50_body" = "Вы использовали 50% лимита текущей сессии.";
 "notification.test_75_body" = "Вы использовали 75% лимита текущей сессии.";
 "notification.test_limit_body" = "Вы достигли лимита текущей сессии. Сброс через %@.";
@@ -119,3 +120,16 @@
 "notification.login_title" = "ClaudeBar перестал обновляться";
 "status.stale_title" = "Не обновляется";
 "status.stale_no_update" = "Новых данных давно нет. Повтор выполняется автоматически.";
+
+/* Codex */
+"codex.section" = "Лимиты использования плана Codex";
+"codex.weekly" = "Неделя";
+"codex.no_limits" = "Codex не сообщил ни сессионного, ни недельного лимита.";
+"codex.limit.session" = "Сессия Codex";
+"codex.limit.weekly" = "Codex недельный";
+"codex.error.not_found" = "Codex не найден по пути, указанному в настройках.";
+"codex.error.login" = "Для Codex нужен вход через ChatGPT. Выполните 'codex login' в Терминале; ClaudeBar подхватит вход сам.";
+"codex.error.retrying" = "Не удалось получить лимиты Codex. Повтор будет выполнен автоматически.";
+"settings.codex_show" = "Показывать Codex";
+"settings.codex_path" = "Путь к codex";
+"settings.codex_path_auto" = "Автоматически (Return — сохранить)";

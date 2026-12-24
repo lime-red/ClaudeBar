@@ -4,8 +4,11 @@ import ServiceManagement
 /// Menü çubuğu penceresi: kullanım limitleri, ayarlar ve hakkında panelleri
 struct UsageView: View {
     @Environment(UsageService.self) private var service
+    @Environment(CodexService.self) private var codex
     @State private var showSettings = false
     @State private var showAbout = false
+    /// The path field's text; applied on Return, so half-typed paths aren't tried
+    @State private var codexPathDraft = ""
 
     /// Bir kullanım satırının görünüm verisi; hangi API alanından geldiği burada önemsizdir
     private struct LimitRow: Identifiable {
@@ -26,13 +29,32 @@ struct UsageView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // The footer stays put; what's above it scrolls when the screen is too short
+            CappedHeight(maxHeight: maxPanelHeight) {
+                ScrollView(.vertical) { panels }
+                    .scrollBounceBehavior(.basedOnSize)
+            }
+            footer
+        }
+        .frame(minWidth: 340, idealWidth: 340)
+        .fixedSize(horizontal: true, vertical: false)
+        .id(service.languageRefreshID)
+    }
+
+    /// The screen below the menu bar, less room for the footer and the window's margins
+    private var maxPanelHeight: CGFloat {
+        max(200, (NSScreen.main?.visibleFrame.height ?? 800) - 60)
+    }
+
+    private var panels: some View {
+        VStack(alignment: .leading, spacing: 0) {
             if let usage = service.usage {
                 // The numbers below are old: say why, instead of only showing them
                 if service.isStale {
                     staleBanner
                     divider
                 }
-                sectionHeader(L("section.plan_usage"), showPlan: true)
+                sectionHeader(L("section.plan_usage"), plan: service.planType)
                 if let bucket = usage.fiveHour, bucket.hasData {
                     usageRow(
                         title: L("usage.current_session"),
@@ -72,6 +94,11 @@ struct UsageView: View {
                 loadingView
             }
 
+            if codex.isVisible {
+                divider
+                codexSection
+            }
+
             divider
 
             if showSettings {
@@ -83,12 +110,8 @@ struct UsageView: View {
                 aboutPanel
                 divider
             }
-
-            footer
         }
-        .frame(minWidth: 340, idealWidth: 340)
-        .fixedSize(horizontal: true, vertical: false)
-        .id(service.languageRefreshID)
+        .frame(minWidth: 340, alignment: .leading)
     }
 
     // MARK: - Weekly Rows
@@ -138,16 +161,65 @@ struct UsageView: View {
         return rows
     }
 
+    // MARK: - Codex
+
+    @ViewBuilder
+    private var codexSection: some View {
+        sectionHeader(
+            L("codex.section"),
+            plan: PlanBadge.text(subscriptionType: codex.limits?.snapshot.planType, rateLimitTier: nil)
+        )
+        if let limits = codex.limits {
+            if let bucket = limits.session?.bucket {
+                usageRow(
+                    title: L("usage.current_session"),
+                    subtitle: bucket.resetText(style: .relative),
+                    bucket: bucket
+                )
+            }
+            if let bucket = limits.weekly?.bucket {
+                usageRow(
+                    title: L("codex.weekly"),
+                    subtitle: bucket.resetText(style: .absolute),
+                    bucket: bucket
+                )
+            }
+            if limits.session == nil, limits.weekly == nil {
+                codexNote(L("codex.no_limits"))
+            }
+        }
+        if let error = codex.error {
+            codexNote(error, detail: codex.errorDetail)
+        } else if codex.limits == nil {
+            loadingView
+        }
+    }
+
+    private func codexNote(_ message: String, detail: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(message)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail {
+                errorDetailText(detail)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
     // MARK: - Section Header
 
-    private func sectionHeader(_ title: String, showPlan: Bool = false) -> some View {
+    private func sectionHeader(_ title: String, plan: String? = nil) -> some View {
         HStack {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
 
             Spacer()
 
-            if showPlan, let plan = service.planType {
+            if let plan {
                 planBadge(plan)
             }
         }
@@ -258,7 +330,7 @@ struct UsageView: View {
             Text(L("about.title"))
                 .font(.system(size: 13, weight: .semibold))
 
-            Text(L("about.description"))
+            Text(L(codex.isVisible ? "about.description_codex" : "about.description"))
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -374,6 +446,30 @@ struct UsageView: View {
                 .frame(width: 70)
             }
 
+            if codex.showsSettings {
+                SettingsRow(title: L("settings.codex_show")) {
+                    Toggle("", isOn: Binding(
+                        get: { codex.isEnabled },
+                        set: { codex.isEnabled = $0 }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                }
+
+                if codex.isEnabled {
+                    SettingsRow(title: L("settings.codex_path")) {
+                        TextField(L("settings.codex_path_auto"), text: $codexPathDraft)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11))
+                            .frame(width: 180)
+                            .onAppear { codexPathDraft = codex.binaryPath }
+                            .onSubmit {
+                                codex.binaryPath = codexPathDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                            }
+                    }
+                }
+            }
+
             Divider()
                 .padding(.vertical, 2)
 
@@ -473,7 +569,9 @@ struct UsageView: View {
             .focusable(false)
 
             Button {
+                // Separate tasks: a slow Codex answer shouldn't hold up Claude's
                 Task { await service.refresh() }
+                Task { await codex.refresh(force: true) }
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 11))
@@ -568,6 +666,24 @@ struct UsageView: View {
             .foregroundStyle(.tertiary)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
+    }
+}
+
+// MARK: - Capped Height
+
+/// Gives its one child the height it asks for, up to `maxHeight`. A plain
+/// `frame(maxHeight:)` would stretch a ScrollView to the maximum even with little in it.
+private struct CappedHeight: Layout {
+    let maxHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let ideal = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: ideal.width, height: min(ideal.height, maxHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

@@ -46,6 +46,7 @@
 /* About */
 "about.title" = "Hakkında";
 "about.description" = "Claude kullanım limitlerini izlemek için hafif bir menü çubuğu uygulaması.";
+"about.description_codex" = "Claude ve Codex kullanım limitlerini izlemek için hafif bir menü çubuğu uygulaması.";
 "about.created_by" = "Geliştirici";
 "about.github" = "GitHub";
 "about.report_issue" = "Sorun Bildir";
@@ -78,7 +79,7 @@
 "notification.limit_body" = "%@ limitinize ulaştınız.";
 "notification.limit_body_resets" = "%@ limitinize ulaştınız. %@ sonra sıfırlanır.";
 "notification.reset_title" = "Limit Sıfırlandı";
-"notification.reset_body" = "%@ limitiniz sıfırlandı. Claude kullanmaya devam edebilirsiniz.";
+"notification.reset_body" = "%@ limitiniz sıfırlandı.";
 "notification.test_50_body" = "Mevcut oturum limitinizin %50'sini kullandınız.";
 "notification.test_75_body" = "Mevcut oturum limitinizin %75'ini kullandınız.";
 "notification.test_limit_body" = "Mevcut oturum limitinize ulaştınız. %@ sonra sıfırlanır.";
@@ -119,3 +120,16 @@
 "notification.login_title" = "ClaudeBar güncellenmiyor";
 "status.stale_title" = "Güncellenmiyor";
 "status.stale_no_update" = "Bir süredir yeni veri yok. Otomatik olarak tekrar deneniyor.";
+
+/* Codex */
+"codex.section" = "Codex plan kullanım limitleri";
+"codex.weekly" = "Haftalık";
+"codex.no_limits" = "Codex oturum veya haftalık limit bildirmedi.";
+"codex.limit.session" = "Codex oturumu";
+"codex.limit.weekly" = "Codex haftalık";
+"codex.error.not_found" = "Ayarlar'daki yolda Codex bulunamadı.";
+"codex.error.login" = "Codex için ChatGPT oturumu gerekiyor. Terminal'de 'codex login' çalıştırın; ClaudeBar yeni oturumu kendiliğinden alır.";
+"codex.error.retrying" = "Codex limitleri okunamadı. Otomatik olarak tekrar denenecek.";
+"settings.codex_show" = "Codex'i göster";
+"settings.codex_path" = "codex yolu";
+"settings.codex_path_auto" = "Otomatik (Return ile kaydet)";

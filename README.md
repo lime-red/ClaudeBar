@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>A native macOS menu bar app for monitoring Claude usage limits in real-time.</strong>
+  <strong>A native macOS menu bar app for monitoring Claude and Codex usage limits in real-time.</strong>
 </p>
 
 <p align="center">
@@ -35,6 +35,7 @@
 - **Real-time Usage Monitoring** - View current session and weekly usage limits at a glance
 - **Plan Badge** - Displays your current subscription (Pro, Max 5x, Max 20x, Team, Enterprise)
 - **Per-model Weekly Limits** - Separate rows for Fable, Opus and Sonnet whenever your plan reports them
+- **Codex Limits** - Session and weekly limits of your Codex plan beside Claude's, when Codex is installed
 - **Usage Credits** - Shows one-time credits and when they expire
 - **Extra Usage Support** - Track pay-as-you-go spend, and see why it is disabled when your organization turns it off
 - **Color-coded Progress Bars** - Green, yellow, orange, red based on usage percentage
@@ -73,6 +74,7 @@
 - macOS 14.0 (Sonoma) or later
 - [Claude Code](https://claude.ai/code) installed and logged in
 - Active Claude Pro, Max, or Team subscription
+- Optional: the Codex CLI, logged in with ChatGPT, to show Codex limits
 
 ## Installation
 
@@ -124,6 +126,8 @@ Click the ⚙️ icon to configure:
 | Show % in menu bar | Display percentage next to the menu bar icon |
 | Language | Choose app language (System, English, Turkish, 中文, Español, Русский) |
 | Refresh interval | How often to fetch usage data (30s - 5m) |
+| Show Codex | Show Codex plan limits (only offered when Codex is found) |
+| Path to codex | Full path to the `codex` command, for installs ClaudeBar doesn't find itself, such as nvm. Press Return to save. If the setting isn't offered, run `defaults write com.claudebar.app codexBinaryPath /full/path/to/codex` and restart ClaudeBar |
 | Notify when 50% used | Send notification at 50% usage |
 | Notify when 75% used | Send notification at 75% usage |
 | Notify when limit reached | Send notification when limit is reached |
@@ -207,6 +211,12 @@ ClaudeBar reads the OAuth credentials that Claude Code stores in the macOS Keych
 
 Any bucket, and any `utilization` inside a bucket, may be `null`; such rows are hidden.
 
+### Codex
+
+ClaudeBar asks the local Codex CLI for its limits (`codex app-server`, method `account/rateLimits/read`) every two minutes. It never reads or writes Codex credentials; the CLI looks after its own login. API-key logins have no plan limits, so Codex must be logged in with ChatGPT.
+
+With both products, the menu bar shows `C 42% · X 17%`: C is Claude, X is Codex. Claude's number is the current session; Codex's is the session or weekly limit, whichever is closer to running out.
+
 ## Important Notes
 
 ### Keychain Access
@@ -250,7 +260,10 @@ claudebar/
 ├── Tests/ClaudeBarTests/      # Unit tests (swift test)
 └── Sources/ClaudeBar/
     ├── ClaudeBarApp.swift     # App entry point
+    ├── CodexClient.swift      # Asks the Codex CLI for its plan limits
+    ├── CodexService.swift     # Codex polling, settings
     ├── CredentialStore.swift  # Keychain / credential file access, Claude Code lock files
+    ├── LimitAlerts.swift      # Threshold notifications for both products
     ├── Localization.swift     # L() helper, language override, AppLanguage enum
     ├── Notifier.swift         # Notification Center with AppleScript fallback
     ├── OAuthClient.swift      # Usage fetch and token refresh
