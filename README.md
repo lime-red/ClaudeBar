@@ -225,7 +225,7 @@ Reads and writes go through the system `security` tool, the same path Claude Cod
 
 ### Notifications
 
-On first launch macOS asks whether ClaudeBar may show notifications. If you decline, you can turn them back on later under System Settings › Notifications › ClaudeBar. When ClaudeBar runs without an app bundle (for example via `swift run`) it falls back to AppleScript notifications.
+On first launch macOS asks whether ClaudeBar may show notifications. macOS asks only once, and closing the prompt counts as declining. You can turn notifications on later under System Settings › Notifications › ClaudeBar; ClaudeBar's settings show a warning and a button for it while they are off. When ClaudeBar runs without an app bundle (for example via `swift run`) it falls back to AppleScript notifications.
 
 ### Token Sharing
 

@@ -133,3 +133,6 @@
 "settings.codex_show" = "Mostrar Codex";
 "settings.codex_path" = "Ruta de codex";
 "settings.codex_path_auto" = "Automática (Intro guarda)";
+
+/* Notification permission */
+"settings.notifications_open" = "Abrir";

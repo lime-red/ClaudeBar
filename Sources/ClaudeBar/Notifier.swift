@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import os
 import UserNotifications
 
 /// Sistem bildirimlerini gönderir.
@@ -11,8 +12,7 @@ import UserNotifications
 @MainActor
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private let center: UNUserNotificationCenter?
-    /// Merkez bir kez hata verirse sonraki bildirimler AppleScript ile gider
-    private var centerUnavailable = false
+    private nonisolated static let log = Logger(subsystem: "com.claudebar.app", category: "notifications")
 
     override init() {
         center = Bundle.main.bundleIdentifier != nil ? UNUserNotificationCenter.current() : nil
@@ -26,13 +26,25 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         do {
             return try await center.requestAuthorization(options: [.alert, .sound])
         } catch {
-            centerUnavailable = true
-            return nil
+            Self.log.error("notification permission: \(String(describing: error), privacy: .public)")
+            return Self.isDenial(error) ? false : nil
         }
     }
 
+    /// Whether the user has turned notifications off, now; nil without an app bundle
+    func isDenied() async -> Bool? {
+        guard let center else { return nil }
+        return await center.notificationSettings().authorizationStatus == .denied
+    }
+
+    /// Once the user has declined (or just closed) macOS's prompt, asking again doesn't
+    /// return false: it throws this error, at every launch
+    nonisolated static func isDenial(_ error: Error) -> Bool {
+        (error as? UNError)?.code == .notificationsNotAllowed
+    }
+
     func send(title: String, body: String) {
-        guard let center, !centerUnavailable else {
+        guard let center else {
             sendViaAppleScript(title: title, body: body)
             return
         }
@@ -44,11 +56,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         center.add(request) { error in
-            guard error != nil else { return }
-            Task { @MainActor in
-                self.centerUnavailable = true
-                self.sendViaAppleScript(title: title, body: body)
-            }
+            // No AppleScript fallback here: macOS drops its notifications from an app that
+            // has used UNUserNotificationCenter
+            guard let error else { return }
+            Self.log.error("notification not sent: \(String(describing: error), privacy: .public)")
         }
     }
 

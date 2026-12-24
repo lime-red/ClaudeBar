@@ -438,6 +438,11 @@ final class UsageService {
 
     // MARK: - Notifications
 
+    /// Checks again, since the permission can change in System Settings while we run
+    func updateNotificationStatus() async {
+        if let denied = await notifier.isDenied() { notificationsDenied = denied }
+    }
+
     func sendTestNotification() {
         let resetTime = L("time.hours_minutes", 2, 34)
 

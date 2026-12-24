@@ -394,6 +394,11 @@ struct UsageView: View {
 
     // MARK: - Settings Panel
 
+    /// ClaudeBar's own page in System Settings > Notifications
+    private static let notificationSettingsURL = URL(
+        string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(Bundle.main.bundleIdentifier ?? "")"
+    )
+
     private var settingsPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("settings.title"))
@@ -485,9 +490,18 @@ struct UsageView: View {
             }
 
             if service.notificationsDenied {
-                Text(L("settings.notifications_denied"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.orange)
+                HStack {
+                    Text(L("settings.notifications_denied"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button(L("settings.notifications_open")) {
+                        if let url = Self.notificationSettingsURL { NSWorkspace.shared.open(url) }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                }
             }
 
             SettingsRow(title: L("settings.notify_50")) {
@@ -528,6 +542,7 @@ struct UsageView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        .task { await service.updateNotificationStatus() }
     }
 
     // MARK: - Footer
