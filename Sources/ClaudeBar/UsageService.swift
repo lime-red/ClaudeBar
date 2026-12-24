@@ -205,6 +205,7 @@ final class UsageService {
         // calls wait, or a refreshed login could stay unsaved
         if let problem = usageBackoff.waiting(force: force) {
             show(problem)
+            warnIfUnsaved()
             return
         }
 
@@ -235,10 +236,13 @@ final class UsageService {
             error = message
         }
 
-        // Working, but the refreshed session isn't saved yet: say so rather than look fine
-        if error == nil, unsaved != nil {
-            error = L("error.save_failed")
-        }
+        warnIfUnsaved()
+    }
+
+    /// The refreshed login is only in memory: quitting now could log Claude Code out. That
+    /// matters more than any problem with the numbers, so it replaces their message.
+    private func warnIfUnsaved() {
+        if unsaved != nil { error = L("error.save_failed") }
     }
 
     private func show(_ problem: UsageBackoff.Problem) {
