@@ -17,8 +17,8 @@ struct OAuthClient: Sendable {
         case unauthorized
         /// 429: try again after `retryAfter` seconds (the Retry-After header), if given
         case rateLimited(retryAfter: TimeInterval?)
-        /// 5xx: the server's problem, worth retrying later
-        case serverError(Int)
+        /// 5xx: the server's problem, worth retrying later; it may say when, too
+        case serverError(Int, retryAfter: TimeInterval?)
         case failure(String)
     }
 
@@ -140,7 +140,7 @@ struct OAuthClient: Sendable {
         case 200: return .success(data)
         case 401: return .unauthorized
         case 429: return .rateLimited(retryAfter: parseRetryAfter(retryAfterHeader))
-        case 500..<600: return .serverError(status)
+        case 500..<600: return .serverError(status, retryAfter: parseRetryAfter(retryAfterHeader))
         default: return .failure(L("error.http", status))
         }
     }

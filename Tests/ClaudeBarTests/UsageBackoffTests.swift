@@ -25,8 +25,9 @@ final class UsageBackoffTests: XCTestCase {
         XCTAssertEqual(result(401), .unauthorized)
         XCTAssertEqual(result(429, retryAfter: "120"), .rateLimited(retryAfter: 120))
         XCTAssertEqual(result(429, retryAfter: "soon"), .rateLimited(retryAfter: nil))
-        XCTAssertEqual(result(500), .serverError(500))
-        XCTAssertEqual(result(529), .serverError(529))
+        XCTAssertEqual(result(500), .serverError(500, retryAfter: nil))
+        XCTAssertEqual(result(503, retryAfter: "600"), .serverError(503, retryAfter: 600))
+        XCTAssertEqual(result(529, retryAfter: "soon"), .serverError(529, retryAfter: nil))
         XCTAssertEqual(result(404), .failure(L("error.http", 404)))
     }
 
@@ -43,7 +44,7 @@ final class UsageBackoffTests: XCTestCase {
 
     func testServerErrorsDoubleAndTheRefreshButtonMayRetry() {
         var backoff = UsageBackoff()
-        backoff.record(.serverError(503), now: now)
+        backoff.record(.serverError(503, retryAfter: nil), now: now)
         XCTAssertNotNil(backoff.waiting(force: false, now: now.addingTimeInterval(59)))
         XCTAssertNil(backoff.waiting(force: true, now: now))
         XCTAssertNil(backoff.waiting(force: false, now: now.addingTimeInterval(60)))
@@ -52,12 +53,33 @@ final class UsageBackoffTests: XCTestCase {
         XCTAssertNil(backoff.waiting(force: false, now: now.addingTimeInterval(120)))
     }
 
+    func testServerErrorWithRetryAfterIsWaitedOut() {
+        var backoff = UsageBackoff()
+        backoff.record(.serverError(503, retryAfter: 600), now: now)
+        for force in [false, true] {
+            XCTAssertNotNil(backoff.waiting(force: force, now: now.addingTimeInterval(599)))
+            XCTAssertNil(backoff.waiting(force: force, now: now.addingTimeInterval(600)))
+        }
+        XCTAssertEqual(backoff.problem?.detail, "HTTP 503, retry after 600 s")
+    }
+
+    /// The refresh button skipped a wait, and the call failed for another reason
+    func testAnotherFailureEndsTheWait() {
+        for other in [OAuthClient.FetchResult.failure("offline"), .unauthorized] {
+            var backoff = UsageBackoff()
+            for _ in 0..<6 { backoff.record(.serverError(503, retryAfter: nil), now: now) }
+            XCTAssertNotNil(backoff.waiting(force: false, now: now))
+            backoff.record(other, now: now)
+            XCTAssertNil(backoff.waiting(force: false, now: now))
+        }
+    }
+
     func testSuccessResetsAndOtherFailuresDontWait() {
         var backoff = UsageBackoff()
         backoff.record(.failure("offline"), now: now)
         backoff.record(.unauthorized, now: now)
         XCTAssertNil(backoff.waiting(force: false, now: now))
-        backoff.record(.serverError(500), now: now)
+        backoff.record(.serverError(500, retryAfter: nil), now: now)
         backoff.record(.success(Data()), now: now)
         XCTAssertEqual(backoff, UsageBackoff())
     }

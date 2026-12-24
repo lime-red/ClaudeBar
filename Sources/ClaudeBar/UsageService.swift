@@ -193,8 +193,9 @@ final class UsageService {
         if expiringSoon {
             if let fresh = await freshToken(replacing: snapshot) {
                 token = fresh
-            } else if let expiresAt, expiresAt <= Date() {
-                // Expired, and the refresh failed or is backing off: nothing to call with
+            } else if (expiresAt ?? .distantFuture) <= Date() || usageBackoff.waiting(force: force) != nil {
+                // The refresh failed or is backing off, and there's nothing to call with, or
+                // no call to make: leave the refresh's own message, it may ask for a login
                 return
             }
             // Otherwise the current token is good for a few more minutes: use it
