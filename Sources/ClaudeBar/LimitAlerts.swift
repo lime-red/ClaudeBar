@@ -32,7 +32,8 @@ final class LimitAlerts {
 
     func check(_ tracked: [Tracked], settings: ThresholdSettings) {
         var next: [String: BucketSnapshot] = [:]
-        let usedUp = Set(tracked.filter { $0.bucket.percent >= 100 }.map(\.key))
+        // Not `percent`: that rounds 99.6 up, while there's still something left
+        let usedUp = Set(tracked.filter { ($0.bucket.utilization ?? 0) >= 100 }.map(\.key))
         for item in tracked {
             let snapshot = BucketSnapshot(percent: item.bucket.percent, resetsAt: item.bucket.resetsAt)
             for event in UsageThresholds.events(previous: previous[item.key], current: snapshot, settings: settings) {

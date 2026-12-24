@@ -57,6 +57,8 @@ final class LimitAlertsTests: XCTestCase {
 
     func testSessionResetIsAnnouncedWhenItHelps() {
         XCTAssertEqual(sent(both(session: 60, weekly: 99), both(session: 0, weekly: 99)), [reset("session")])
+        // Shown as 100%, but not used up
+        XCTAssertEqual(sent(both(session: 60, weekly: 99.6), both(session: 0, weekly: 99.6)), [reset("session")])
         XCTAssertEqual(sent(both(session: 60, weekly: 100), both(session: 0, weekly: 0)), [reset("session"), reset("week")])
         // No weekly limit reported
         XCTAssertEqual(sent([both(session: 60, weekly: 0)[0]], [both(session: 0, weekly: 0)[0]]), [reset("session")])
