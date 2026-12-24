@@ -133,3 +133,7 @@
 "settings.codex_show" = "Показывать Codex";
 "settings.codex_path" = "Путь к codex";
 "settings.codex_path_auto" = "Автоматически (Return — сохранить)";
+
+/* Notification permission */
+"settings.notifications_open" = "Открыть";
+"settings.notifications_failed" = "macOS не удалось доставить уведомление.";

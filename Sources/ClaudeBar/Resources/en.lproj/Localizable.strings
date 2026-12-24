@@ -133,3 +133,7 @@
 "settings.codex_show" = "Show Codex";
 "settings.codex_path" = "Path to codex";
 "settings.codex_path_auto" = "Automatic (Return to save)";
+
+/* Notification permission */
+"settings.notifications_open" = "Open";
+"settings.notifications_failed" = "macOS couldn't deliver a notification.";

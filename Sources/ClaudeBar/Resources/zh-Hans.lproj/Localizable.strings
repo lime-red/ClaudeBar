@@ -133,3 +133,7 @@
 "settings.codex_show" = "显示 Codex";
 "settings.codex_path" = "codex 路径";
 "settings.codex_path_auto" = "自动（按回车保存）";
+
+/* Notification permission */
+"settings.notifications_open" = "打开";
+"settings.notifications_failed" = "macOS 无法发送通知。";

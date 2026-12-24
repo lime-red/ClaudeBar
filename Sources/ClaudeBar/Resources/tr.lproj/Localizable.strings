@@ -133,3 +133,7 @@
 "settings.codex_show" = "Codex'i göster";
 "settings.codex_path" = "codex yolu";
 "settings.codex_path_auto" = "Otomatik (Return ile kaydet)";
+
+/* Notification permission */
+"settings.notifications_open" = "Aç";
+"settings.notifications_failed" = "macOS bir bildirimi iletemedi.";
