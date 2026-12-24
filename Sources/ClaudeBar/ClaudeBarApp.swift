@@ -8,12 +8,16 @@ struct ClaudeBarApp: App {
 
     init() {
         let notifier = Notifier()
-        let service = UsageService(notifier: notifier)
-        _service = State(initialValue: service)
-        _codex = State(initialValue: CodexService(
-            alerts: LimitAlerts(notifier: notifier),
+        // Each asks whether the other is in use, so the first gets its answer set afterwards
+        var codexInUse: () -> Bool = { false }
+        let service = UsageService(notifier: notifier, codexInUse: { codexInUse() })
+        let codex = CodexService(
+            alerts: LimitAlerts(product: "Codex", namesProduct: { service.usage != nil }, notifier: notifier),
             thresholdSettings: { service.thresholdSettings }
-        ))
+        )
+        codexInUse = { codex.isVisible }
+        _service = State(initialValue: service)
+        _codex = State(initialValue: codex)
     }
 
     var body: some Scene {

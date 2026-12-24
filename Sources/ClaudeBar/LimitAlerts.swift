@@ -14,15 +14,25 @@ final class LimitAlerts {
         var within: String?
     }
 
+    private let product: String
+    /// Whether the other product is in use too, so the title has to say which one is meant
+    private let namesProduct: () -> Bool
     private let send: (_ title: String, _ body: String) -> Void
     private var previous: [String: BucketSnapshot] = [:]
 
-    init(send: @escaping (_ title: String, _ body: String) -> Void) {
+    init(product: String, namesProduct: @escaping () -> Bool, send: @escaping (_ title: String, _ body: String) -> Void) {
+        self.product = product
+        self.namesProduct = namesProduct
         self.send = send
     }
 
-    convenience init(notifier: Notifier) {
-        self.init(send: { notifier.send(title: $0, body: $1) })
+    convenience init(product: String, namesProduct: @escaping () -> Bool, notifier: Notifier) {
+        self.init(product: product, namesProduct: namesProduct, send: { notifier.send(title: $0, body: $1) })
+    }
+
+    /// "Codex: Limit Reached", or without the name when there's only one product
+    func title(_ key: String) -> String {
+        namesProduct() ? "\(product): \(L(key))" : L(key)
     }
 
     /// Forgets the history, so numbers from another account aren't compared with it
@@ -49,9 +59,9 @@ final class LimitAlerts {
     private func deliver(_ event: UsageEvent, for item: Tracked) {
         switch event {
         case .reached50:
-            send(L("notification.50_title"), L("notification.50_body", item.name))
+            send(title("notification.50_title"), L("notification.50_body", item.name))
         case .reached75:
-            send(L("notification.75_title"), L("notification.75_body", item.name))
+            send(title("notification.75_title"), L("notification.75_body", item.name))
         case .limitReached:
             let body: String
             if let remaining = item.bucket.remainingText() {
@@ -59,9 +69,9 @@ final class LimitAlerts {
             } else {
                 body = L("notification.limit_body", item.name)
             }
-            send(L("notification.limit_title"), body)
+            send(title("notification.limit_title"), body)
         case .reset:
-            send(L("notification.reset_title"), L("notification.reset_body", item.name))
+            send(title("notification.reset_title"), L("notification.reset_body", item.name))
         }
     }
 }

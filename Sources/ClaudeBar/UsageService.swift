@@ -118,11 +118,12 @@ final class UsageService {
 
     // MARK: - Lifecycle
 
-    init(notifier: Notifier) {
+    /// `codexInUse` decides whether notifications say that they're about Claude
+    init(notifier: Notifier, codexInUse: @escaping () -> Bool) {
         store = CredentialStore()
         client = OAuthClient()
         self.notifier = notifier
-        alerts = LimitAlerts(notifier: notifier)
+        alerts = LimitAlerts(product: "Claude", namesProduct: codexInUse, notifier: notifier)
 
         let defaults = UserDefaults.standard
         showPercentage = defaults.object(forKey: "showPercentage") as? Bool ?? true
@@ -455,18 +456,21 @@ final class UsageService {
 
         let resetTime = L("time.hours_minutes", 2, 34)
 
-        notifier.send(title: L("notification.50_title"), body: L("notification.test_50_body"))
+        notifier.send(title: alerts.title("notification.50_title"), body: L("notification.test_50_body"))
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            self?.notifier.send(title: L("notification.75_title"), body: L("notification.test_75_body"))
+            guard let self else { return }
+            notifier.send(title: alerts.title("notification.75_title"), body: L("notification.test_75_body"))
         }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
-            self?.notifier.send(title: L("notification.limit_title"), body: L("notification.test_limit_body", resetTime))
+            guard let self else { return }
+            notifier.send(title: alerts.title("notification.limit_title"), body: L("notification.test_limit_body", resetTime))
         }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { [weak self] in
-            self?.notifier.send(title: L("notification.reset_title"), body: L("notification.test_reset_body"))
+            guard let self else { return }
+            notifier.send(title: alerts.title("notification.reset_title"), body: L("notification.test_reset_body"))
         }
     }
 

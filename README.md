@@ -133,6 +133,8 @@ Click the ⚙️ icon to configure:
 | Notify when limit reached | Send notification when limit is reached |
 | Notify when limit resets | Send notification when limit resets (a session reset is skipped while the weekly limit is used up) |
 
+When Claude and Codex are both in use, notification titles start with the product's name.
+
 ### About
 
 Click the ⓘ icon to view app information, credits, and links.

@@ -116,10 +116,10 @@ final class CodexService {
     private func tracked(_ limits: CodexLimits) -> [LimitAlerts.Tracked] {
         var tracked: [LimitAlerts.Tracked] = []
         if let window = limits.session {
-            tracked.append(.init(key: "codex:session", name: L("codex.limit.session"), bucket: window.bucket, within: "codex:weekly"))
+            tracked.append(.init(key: "codex:session", name: L("limit.current_session"), bucket: window.bucket, within: "codex:weekly"))
         }
         if let window = limits.weekly {
-            tracked.append(.init(key: "codex:weekly", name: L("codex.limit.weekly"), bucket: window.bucket))
+            tracked.append(.init(key: "codex:weekly", name: L("limit.weekly"), bucket: window.bucket))
         }
         return tracked
     }
