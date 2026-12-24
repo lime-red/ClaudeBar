@@ -68,8 +68,8 @@ final class CredentialStoreIntegrationTests: XCTestCase {
 
     // MARK: - Saving a refresh
 
-    private func refreshed(replacing: String) -> CredentialStore.RefreshedTokens {
-        .init(accessToken: "new", refreshToken: "r-new", expiresAt: Date(timeIntervalSince1970: 1_900_000_000), replacing: replacing)
+    private func refreshed(replacing: String, source: CredentialStore.Source = .plaintextFile) -> CredentialStore.RefreshedTokens {
+        .init(accessToken: "new", refreshToken: "r-new", expiresAt: Date(timeIntervalSince1970: 1_900_000_000), replacing: replacing, source: source)
     }
 
     func testSaveUpdatesOnlyTheTokens() async throws {
@@ -100,6 +100,30 @@ final class CredentialStoreIntegrationTests: XCTestCase {
         let snapshot = try XCTUnwrap(store.read())
         XCTAssertEqual(outcome, .superseded(snapshot))
         XCTAssertEqual(snapshot.raw, credentials(token: "login"))
+    }
+
+    /// The Keychain can't be read for a moment, and an old fallback file shows up instead
+    func testKeychainTokensAreNotSavedToTheFallbackFile() async throws {
+        for stored in ["r-old", "r-older"] {
+            let raw = credentials(token: String(stored.dropFirst(2)))
+            try store.write(raw, to: .plaintextFile)
+            do {
+                _ = try await store.save(refreshed(replacing: "r-old", source: .keychain))
+                XCTFail("reported as saved or superseded")
+            } catch {
+                XCTAssertEqual(error as? CredentialStore.StoreError, .keychainUnreadable)
+            }
+            XCTAssertEqual(store.read()?.raw, raw)
+        }
+    }
+
+    /// The Keychain wins when both exist, so tokens read from the file belong there now
+    func testFileTokensFollowTheLoginIntoTheKeychain() async throws {
+        try store.write(credentials(token: "old"), to: .keychain)
+        let outcome = try await store.save(refreshed(replacing: "r-old"))
+        XCTAssertEqual(outcome, .saved)
+        XCTAssertEqual(store.read()?.source, .keychain)
+        XCTAssertEqual(store.read()?.oauth?.accessToken, "new")
     }
 
     func testSaveDoesNotBringBackALogout() async throws {

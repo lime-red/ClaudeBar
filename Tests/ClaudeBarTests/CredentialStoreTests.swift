@@ -92,6 +92,15 @@ final class CredentialStoreTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: path.path), "removed someone else's lock")
     }
 
+    /// The Mac may sleep between making the lock and opening it, and someone may take it over
+    func testALockOpenedTooLateIsNotClaimed() throws {
+        let base = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let path = base.appendingPathComponent("x.lock")
+        XCTAssertNil(DirectoryLock(path: path, claimWithin: .zero).tryAcquire())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path.path), "may be someone else's lock")
+    }
+
     private func temporaryFolder() throws -> URL {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)

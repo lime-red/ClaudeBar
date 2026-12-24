@@ -260,8 +260,10 @@ final class UsageService {
         }
         // An earlier refresh that couldn't be saved holds the live refresh token
         var refreshToken = storedRefreshToken
+        var source = current.source
         if let pending = unsaved, pending.replacing == storedRefreshToken {
             refreshToken = pending.refreshToken
+            source = pending.source
         }
         if refreshToken == deadRefreshToken {
             error = L("error.login_expired")
@@ -309,7 +311,8 @@ final class UsageService {
             accessToken: response.accessToken,
             refreshToken: response.refreshToken ?? refreshToken,
             expiresAt: expiresAt,
-            replacing: storedRefreshToken
+            replacing: storedRefreshToken,
+            source: source
         )
         // The server may already have retired the old refresh token, and Claude Code reads
         // the same store. Until the new tokens are saved, keep them, use them, and retry on
@@ -383,7 +386,10 @@ final class UsageService {
         } catch {
             Self.log.error("still can't save the refreshed tokens: \(String(describing: error), privacy: .public)")
             // Not saved, but what we read may already be a newer login: that one wins
-            if current.oauth?.refreshToken != pending.replacing { return nil }
+            if current.oauth?.refreshToken != pending.replacing {
+                if !pending.isHidden(by: current.source) { unsaved = nil }
+                return nil
+            }
         }
         return pending
     }

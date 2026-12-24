@@ -31,6 +31,8 @@ struct CredentialStore: Sendable {
         case storageLockLost
         /// No readable credentials to update: logged out, or the Keychain can't be read
         case nothingStored
+        /// The Keychain record we refreshed can't be read now, only the fallback file
+        case keychainUnreadable
     }
 
     static let defaultServiceName = "Claude Code-credentials"
@@ -194,6 +196,15 @@ struct CredentialStore: Sendable {
         /// The refresh token in the store when we refreshed. If the store has another one,
         /// someone logged in or refreshed since, and theirs wins.
         let replacing: String
+        /// Where that refresh token was read
+        let source: Source
+
+        /// The refreshed record was in the Keychain, but only the fallback file could be
+        /// read now. The file may be old: it says nothing about the Keychain record, which
+        /// still needs these tokens.
+        func isHidden(by current: Source) -> Bool {
+            source == .keychain && current == .plaintextFile
+        }
     }
 
     enum SaveOutcome: Equatable, Sendable {
@@ -214,6 +225,7 @@ struct CredentialStore: Sendable {
         // `security` can block, on a Keychain prompt for example: keep it off the caller's thread
         return try await Task.detached(priority: .userInitiated) { [self] in
             guard let current = read(), let oauth = current.oauth else { throw StoreError.nothingStored }
+            guard !tokens.isHidden(by: current.source) else { throw StoreError.keychainUnreadable }
             guard oauth.refreshToken == tokens.replacing else { return .superseded(current) }
             let merged = try CredentialMerger.merge(
                 raw: current.raw,
@@ -273,8 +285,13 @@ struct DirectoryLock: Sendable {
     let staleAfter: TimeInterval
     /// How often a held lock is touched
     let touchEvery: TimeInterval
+    /// A new lock must be opened this soon after making it. Later (the Mac slept in between),
+    /// it may have been taken over, and what we opened may be someone else's. Well below the
+    /// 10 s after which Claude Code's lock library takes a lock over at the earliest.
+    let claimWithin: Duration
 
-    init(path: URL, staleAfter: TimeInterval = 15, touchEvery: TimeInterval = 3) {
+    init(path: URL, staleAfter: TimeInterval = 15, touchEvery: TimeInterval = 3, claimWithin: Duration = .seconds(5)) {
+        self.claimWithin = claimWithin
         self.path = path
         self.staleAfter = staleAfter
         self.touchEvery = touchEvery
@@ -294,17 +311,26 @@ struct DirectoryLock: Sendable {
     /// Tek deneme, bekleme yok
     func tryAcquire() -> Held? {
         let manager = FileManager.default
+        var made = ContinuousClock.now // keeps running while the Mac sleeps
         do {
             try manager.createDirectory(at: path, withIntermediateDirectories: false)
         } catch let error as CocoaError where error.code == .fileWriteFileExists {
             guard isStale() else { return nil }
             // Bayat kilidi temizle ve hemen yeniden dene; ikinci deneme de dolu ise başka süreç kaptı demektir
             try? manager.removeItem(at: path)
+            made = .now
             guard (try? manager.createDirectory(at: path, withIntermediateDirectories: false)) != nil else { return nil }
         } catch {
             return nil
         }
-        return Held(path: path, touchEvery: touchEvery)
+        let descriptor = open(path.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard descriptor >= 0 else { return nil }
+        guard made.duration(to: .now) < claimWithin else {
+            // Leave it alone; if it is ours after all, it goes stale by itself
+            close(descriptor)
+            return nil
+        }
+        return Held(path: path, descriptor: descriptor, touchEvery: touchEvery)
     }
 
     private func isStale() -> Bool {
@@ -324,12 +350,7 @@ struct DirectoryLock: Sendable {
         private let queue = DispatchQueue(label: "com.claudebar.lock")
         private let released = OSAllocatedUnfairLock(initialState: false)
 
-        fileprivate init?(path: URL, touchEvery: TimeInterval) {
-            let descriptor = open(path.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
-            guard descriptor >= 0 else {
-                rmdir(path.path)
-                return nil
-            }
+        fileprivate init(path: URL, descriptor: Int32, touchEvery: TimeInterval) {
             self.path = path
             self.descriptor = descriptor
             timer = DispatchSource.makeTimerSource(queue: queue)
