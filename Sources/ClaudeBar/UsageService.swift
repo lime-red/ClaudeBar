@@ -14,6 +14,8 @@ final class UsageService {
     // MARK: - Public State
 
     private(set) var usage: UsageResponse?
+    /// A Claude login has been found since launch, even if no usage could be fetched yet
+    private(set) var hasClaudeLogin = false
     /// Plain-language problem shown in the popover. Setting it clears `errorDetail`.
     private(set) var error: String? {
         didSet { errorDetail = nil }
@@ -170,6 +172,7 @@ final class UsageService {
             return
         }
 
+        hasClaudeLogin = true
         planType = PlanBadge.text(subscriptionType: oauth.subscriptionType, rateLimitTier: oauth.rateLimitTier)
 
         var token = oauth.accessToken

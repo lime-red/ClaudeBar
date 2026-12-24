@@ -12,7 +12,7 @@ struct ClaudeBarApp: App {
         var codexInUse: () -> Bool = { false }
         let service = UsageService(notifier: notifier, codexInUse: { codexInUse() })
         let codex = CodexService(
-            alerts: LimitAlerts(product: "Codex", namesProduct: { service.usage != nil }, notifier: notifier),
+            alerts: LimitAlerts(product: "Codex", namesProduct: { service.hasClaudeLogin }, notifier: notifier),
             thresholdSettings: { service.thresholdSettings }
         )
         codexInUse = { codex.isVisible }
