@@ -21,6 +21,48 @@ enum NotificationProblem: Equatable, Sendable {
     }
 }
 
+/// What we know about notifications getting through. Permission and delivery are kept
+/// apart, so news about one can't erase a problem with the other.
+struct NotificationHealth: Equatable, Sendable {
+    /// The last answer about permission; replaced by each new one
+    private var permission: NotificationProblem?
+    /// A notification that was lost. It stays until the user tests again, so one lost
+    /// while nobody looked is still reported.
+    private var lost: NotificationProblem?
+
+    /// The problem to show. Being turned off comes first: it explains the rest.
+    var problem: NotificationProblem? {
+        permission == .denied ? .denied : lost ?? permission
+    }
+
+    mutating func permissionAnswered(_ problem: NotificationProblem?) {
+        permission = problem
+    }
+
+    /// The setting as macOS reports it now
+    mutating func permissionChecked(denied: Bool) {
+        if denied {
+            permission = .denied
+        } else if permission == .denied {
+            permission = nil
+        }
+    }
+
+    mutating func sendFailed(_ problem: NotificationProblem) {
+        if problem == .denied {
+            permission = .denied
+        } else {
+            lost = problem
+        }
+    }
+
+    /// The user is testing again: whatever still fails comes straight back
+    mutating func testStarted() {
+        lost = nil
+        if permission != .denied { permission = nil }
+    }
+}
+
 /// Sistem bildirimlerini gönderir.
 ///
 /// Uygulama bir .app paketi içinde çalışıyorsa UNUserNotificationCenter kullanılır:

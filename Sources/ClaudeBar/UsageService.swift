@@ -24,9 +24,9 @@ final class UsageService {
     private(set) var isLoading = false
     private(set) var planType: String?
     private(set) var languageRefreshID = 0
-    /// Why a notification didn't appear; Settings shows a warning while it's set. A failure
-    /// stays until the user tests again, so one lost while nobody looked is still reported.
-    private(set) var notificationProblem: NotificationProblem?
+    private var notificationHealth = NotificationHealth()
+    /// Why notifications don't appear; Settings shows a warning while it's set
+    var notificationProblem: NotificationProblem? { notificationHealth.problem }
 
     /// The shown numbers are out of date: the last refresh failed, or nothing has come
     /// in for a while. The menu bar icon and a banner in the popover say so.
@@ -142,10 +142,11 @@ final class UsageService {
         let langRaw = defaults.string(forKey: "appLanguage") ?? "system"
         appLanguage = AppLanguage(rawValue: langRaw) ?? .system
 
-        notifier.onFailure = { [weak self] in self?.notificationProblem = $0 }
+        notifier.onFailure = { [weak self] in self?.notificationHealth.sendFailed($0) }
         Task { [weak self] in
             guard let self else { return }
-            notificationProblem = await notifier.requestAuthorization()
+            let answer = await notifier.requestAuthorization()
+            notificationHealth.permissionAnswered(answer)
         }
         Task { await refresh() }
         startPolling()
@@ -441,16 +442,11 @@ final class UsageService {
     /// Checks again, since the permission can change in System Settings while we run
     func updateNotificationStatus() async {
         guard let denied = await notifier.isDenied() else { return }
-        if denied {
-            notificationProblem = .denied
-        } else if notificationProblem == .denied {
-            notificationProblem = nil
-        }
+        notificationHealth.permissionChecked(denied: denied)
     }
 
     func sendTestNotification() {
-        // A fresh check: if it still fails, the warning comes straight back
-        if notificationProblem != .denied { notificationProblem = nil }
+        notificationHealth.testStarted()
 
         let resetTime = L("time.hours_minutes", 2, 34)
 
