@@ -7,6 +7,8 @@ struct UsageView: View {
     @Environment(CodexService.self) private var codex
     @State private var showSettings = false
     @State private var showAbout = false
+    /// The panels are taller than the screen allows, so they really have to scroll
+    @State private var panelsOverflow = false
     /// The path field's text; applied on Return, so half-typed paths aren't tried
     @State private var codexPathDraft = ""
 
@@ -31,8 +33,17 @@ struct UsageView: View {
         VStack(alignment: .leading, spacing: 0) {
             // The footer stays put; what's above it scrolls when the screen is too short
             CappedHeight(maxHeight: maxPanelHeight) {
-                ScrollView(.vertical) { panels }
-                    .scrollBounceBehavior(.basedOnSize)
+                ScrollView(.vertical) {
+                    panels.onGeometryChange(for: Bool.self) { [maxPanelHeight] in
+                        $0.size.height > maxPanelHeight + 0.5
+                    } action: {
+                        panelsOverflow = $0
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                // While the window grows or shrinks, the content is briefly taller than it.
+                // Left alone, the scrollbar would flash each time a panel opens or closes.
+                .scrollIndicators(panelsOverflow ? .automatic : .never)
             }
             footer
         }
