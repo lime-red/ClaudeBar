@@ -38,8 +38,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center?.delegate = self
     }
 
-    /// Called after each attempt to send: nil when macOS took the notification
-    var onResult: ((NotificationProblem?) -> Void)?
+    /// Called when macOS refuses a notification. There is no call for success: a later one
+    /// getting through doesn't bring back the one that was lost.
+    var onFailure: ((NotificationProblem) -> Void)?
 
     /// Asks for permission. Returns what stands in the way, or nil if nothing does (or
     /// there is no app bundle, where AppleScript needs no permission).
@@ -74,11 +75,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center.add(request) { error in
             // No AppleScript fallback here: macOS drops its notifications from an app that
             // has used UNUserNotificationCenter
-            if let error {
-                Self.log.error("notification not sent: \(String(describing: error), privacy: .public)")
-            }
-            let problem = error.map(NotificationProblem.init)
-            Task { @MainActor in self.onResult?(problem) }
+            guard let error else { return }
+            Self.log.error("notification not sent: \(String(describing: error), privacy: .public)")
+            let problem = NotificationProblem(error)
+            Task { @MainActor in self.onFailure?(problem) }
         }
     }
 

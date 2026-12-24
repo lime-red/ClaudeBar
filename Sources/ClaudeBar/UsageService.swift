@@ -24,7 +24,8 @@ final class UsageService {
     private(set) var isLoading = false
     private(set) var planType: String?
     private(set) var languageRefreshID = 0
-    /// Why notifications don't appear; Settings shows a warning while it's set
+    /// Why a notification didn't appear; Settings shows a warning while it's set. A failure
+    /// stays until the user tests again, so one lost while nobody looked is still reported.
     private(set) var notificationProblem: NotificationProblem?
 
     /// The shown numbers are out of date: the last refresh failed, or nothing has come
@@ -141,7 +142,7 @@ final class UsageService {
         let langRaw = defaults.string(forKey: "appLanguage") ?? "system"
         appLanguage = AppLanguage(rawValue: langRaw) ?? .system
 
-        notifier.onResult = { [weak self] in self?.notificationProblem = $0 }
+        notifier.onFailure = { [weak self] in self?.notificationProblem = $0 }
         Task { [weak self] in
             guard let self else { return }
             notificationProblem = await notifier.requestAuthorization()
@@ -448,6 +449,9 @@ final class UsageService {
     }
 
     func sendTestNotification() {
+        // A fresh check: if it still fails, the warning comes straight back
+        if notificationProblem != .denied { notificationProblem = nil }
+
         let resetTime = L("time.hours_minutes", 2, 34)
 
         notifier.send(title: L("notification.50_title"), body: L("notification.test_50_body"))
