@@ -16,6 +16,7 @@ final class CodexClientTests: XCTestCase {
         let limits = try XCTUnwrap(parse(Self.realReply))
         XCTAssertEqual(limits.session?.bucket.percent, 21)
         XCTAssertEqual(limits.weekly?.bucket.percent, 98)
+        XCTAssertEqual(limits.highestPercent, 98)
         XCTAssertEqual(limits.snapshot.planType, "plus")
         // Seconds, not milliseconds
         XCTAssertEqual(limits.session?.bucket.resetDate, Date(timeIntervalSince1970: 1_798_086_353))
@@ -48,12 +49,19 @@ final class CodexClientTests: XCTestCase {
         let limits = try XCTUnwrap(parse(#"{"id":1,"result":{"rateLimits":{"primary":null,"secondary":null,"planType":null},"rateLimitsByLimitId":null}}"#))
         XCTAssertNil(limits.session)
         XCTAssertNil(limits.weekly)
+        XCTAssertNil(limits.highestPercent)
+    }
+
+    func testHighestPercentCanBeTheSession() throws {
+        let limits = try XCTUnwrap(parse(#"{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":80,"windowDurationMins":300},"secondary":{"usedPercent":5,"windowDurationMins":10080}}}}"#))
+        XCTAssertEqual(limits.highestPercent, 80)
     }
 
     func testWeeklyOnlyAsPrimary() throws {
         let limits = try XCTUnwrap(parse(#"{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":10080,"resetsAt":null},"secondary":null,"planType":"plus"}}}"#))
         XCTAssertNil(limits.session)
         XCTAssertEqual(limits.weekly?.bucket.percent, 100)
+        XCTAssertEqual(limits.highestPercent, 100)
         XCTAssertNil(limits.weekly?.bucket.resetDate)
     }
 

@@ -36,10 +36,10 @@ final class CodexService {
             || FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.codex")
     }
 
-    /// The number for the menu bar: the session, or the week for plans without one
+    /// The number for the menu bar: whichever limit is closer to running out
     var menuBarPercent: Int? {
         guard isVisible else { return nil }
-        return (limits?.session ?? limits?.weekly)?.bucket.percent
+        return limits?.highestPercent
     }
 
     /// Each poll starts a process, so don't follow Claude's 30 s setting

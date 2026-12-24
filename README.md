@@ -215,7 +215,7 @@ Any bucket, and any `utilization` inside a bucket, may be `null`; such rows are 
 
 ClaudeBar asks the local Codex CLI for its limits (`codex app-server`, method `account/rateLimits/read`) every two minutes. It never reads or writes Codex credentials; the CLI looks after its own login. API-key logins have no plan limits, so Codex must be logged in with ChatGPT.
 
-With both products, the menu bar shows `C 42% · X 17%`: C is Claude, X is Codex. Each number is the current session (for Codex, the weekly limit if the plan has no session limit).
+With both products, the menu bar shows `C 42% · X 17%`: C is Claude, X is Codex. Claude's number is the current session; Codex's is the session or weekly limit, whichever is closer to running out.
 
 ## Important Notes
 

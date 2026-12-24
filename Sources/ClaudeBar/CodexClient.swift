@@ -203,5 +203,8 @@ struct CodexLimits: Decodable, Equatable, Sendable {
     var session: Window? { windows.first { ($0.windowDurationMins ?? .max) <= 24 * 60 } }
     var weekly: Window? { windows.first { $0.windowDurationMins == 7 * 24 * 60 } }
 
+    /// Either limit stops Codex when it runs out, so the fuller one is the one that matters
+    var highestPercent: Int? { [session, weekly].compactMap { $0?.bucket.percent }.max() }
+
     private var windows: [Window] { [snapshot.primary, snapshot.secondary].compactMap { $0 } }
 }
