@@ -267,6 +267,7 @@ claudebar/
     ├── Localization.swift     # L() helper, language override, AppLanguage enum
     ├── Notifier.swift         # Notification Center with AppleScript fallback
     ├── OAuthClient.swift      # Usage fetch and token refresh
+    ├── UsageBackoff.swift     # Waits out rate limits and server errors
     ├── UsageModels.swift      # Data models
     ├── UsageService.swift     # Orchestration, polling, settings
     ├── UsageThresholds.swift  # Pure threshold / reset detection

@@ -137,3 +137,7 @@
 /* Notification permission */
 "settings.notifications_open" = "Open";
 "settings.notifications_failed" = "macOS couldn't deliver a notification.";
+
+/* Usage API problems */
+"error.usage_rate_limited" = "Anthropic is temporarily limiting usage checks. This isn't your Claude plan limit. Retrying automatically.";
+"error.usage_server" = "Anthropic's usage service is having trouble. Retrying automatically.";

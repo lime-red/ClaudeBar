@@ -596,7 +596,7 @@ struct UsageView: View {
 
             Button {
                 // Separate tasks: a slow Codex answer shouldn't hold up Claude's
-                Task { await service.refresh() }
+                Task { await service.refresh(force: true) }
                 Task { await codex.refresh(force: true) }
             } label: {
                 Image(systemName: "arrow.clockwise")

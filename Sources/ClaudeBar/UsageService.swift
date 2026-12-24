@@ -104,6 +104,8 @@ final class UsageService {
     private var deadRefreshDetail: String?
     /// Spaces out refresh attempts after a failure that may go away by itself
     private var backoff = RefreshBackoff()
+    /// Spaces out usage calls after a 429 or 5xx
+    private var usageBackoff = UsageBackoff()
     /// The last transient refresh failure, kept for the message shown during the backoff
     private var lastRefreshFailure: String?
     /// A refresh that succeeded but couldn't be written back to the store. The server may
@@ -150,8 +152,8 @@ final class UsageService {
 
     // MARK: - Public Methods
 
-    /// En güncel kullanım verisini çeker
-    func refresh() async {
+    /// En güncel kullanım verisini çeker. `force` is the refresh button.
+    func refresh(force: Bool = false) async {
         pollClock = Date()
         guard !isLoading else { return }
         isLoading = true
@@ -182,39 +184,64 @@ final class UsageService {
         if expiringSoon {
             if let fresh = await freshToken(replacing: snapshot) {
                 token = fresh
-            } else if let expiresAt, expiresAt <= Date() {
-                // Expired, and the refresh failed or is backing off: nothing to call with
+            } else if (expiresAt ?? .distantFuture) <= Date() || usageBackoff.waiting(force: force) != nil {
+                // The refresh failed or is backing off, and there's nothing to call with, or
+                // no call to make: leave the refresh's own message, it may ask for a login
                 return
             }
             // Otherwise the current token is good for a few more minutes: use it
         }
 
-        switch await client.fetchUsage(token: token) {
-        case .success(let data):
-            parse(data)
+        // Checked here and not earlier: the token refresh above must run even while usage
+        // calls wait, or a refreshed login could stay unsaved
+        if let problem = usageBackoff.waiting(force: force) {
+            show(problem)
+            warnIfUnsaved()
+            return
+        }
 
-        case .unauthorized:
+        var result = await client.fetchUsage(token: token)
+        // Before the refresh below, which may fail: a 401 ends a wait the refresh button skipped
+        usageBackoff.record(result)
+        if result == .unauthorized {
             // expiresAt güncel olmasa da sunucu reddettiyse yenile ve bir kez daha dene
             Self.log.notice("usage API returned 401; refreshing the token")
             guard let fresh = await freshToken(replacing: snapshot) else { return }
-            switch await client.fetchUsage(token: fresh) {
-            case .success(let data):
-                parse(data)
-            case .unauthorized:
-                error = L("error.request_failed_detail", L("error.http", 401))
-            case .failure(let message):
-                error = L("error.request_failed_detail", message)
-            }
+            result = await client.fetchUsage(token: fresh)
+            usageBackoff.record(result)
+        }
 
+        switch result {
+        case .success(let data):
+            parse(data)
+        case .unauthorized:
+            error = L("error.request_failed_detail", L("error.http", 401))
+        case .rateLimited, .serverError:
+            if let problem = usageBackoff.problem {
+                let wait = Int((usageBackoff.backoff.notBefore?.timeIntervalSinceNow ?? 0).rounded())
+                Self.log.error("usage API failed (\(self.usageBackoff.backoff.failures, privacy: .public) in a row; next try in \(wait, privacy: .public) s): \(problem.detail, privacy: .public)")
+                show(problem)
+            }
         case .failure(let message):
             Self.log.error("usage API failed: \(message, privacy: .public)")
             error = message
         }
 
-        // Working, but the refreshed session isn't saved yet: say so rather than look fine
-        if error == nil, unsaved != nil {
-            error = L("error.save_failed")
+        warnIfUnsaved()
+    }
+
+    /// The refreshed login is only in memory: quitting now could log Claude Code out. That
+    /// matters more than any problem with the numbers, so it replaces their message.
+    private func warnIfUnsaved() {
+        if unsaved != nil { error = L("error.save_failed") }
+    }
+
+    private func show(_ problem: UsageBackoff.Problem) {
+        switch problem {
+        case .rateLimited: error = L("error.usage_rate_limited")
+        case .serverError: error = L("error.usage_server")
         }
+        errorDetail = problem.detail // after `error`, which clears it
     }
 
     // MARK: - Parsing

@@ -12,9 +12,13 @@ struct OAuthClient: Sendable {
     /// Claude Code'un birinci taraf oturumlar için istediği scope kümesi
     static let defaultScopes = ["user:profile", "user:inference", "user:sessions:claude_code", "user:mcp_servers"]
 
-    enum FetchResult: Sendable {
+    enum FetchResult: Equatable, Sendable {
         case success(Data)
         case unauthorized
+        /// 429: try again after `retryAfter` seconds (the Retry-After header), if given
+        case rateLimited(retryAfter: TimeInterval?)
+        /// 5xx: the server's problem, worth retrying later; it may say when, too
+        case serverError(Int, retryAfter: TimeInterval?)
         case failure(String)
     }
 
@@ -111,11 +115,33 @@ struct OAuthClient: Sendable {
         if code == "invalid_grant" { return .invalidGrant(status: status, body) }
         switch status {
         case 429:
-            return .rateLimited(retryAfter: retryAfterHeader.flatMap(TimeInterval.init).map { max(0, $0) })
+            return .rateLimited(retryAfter: parseRetryAfter(retryAfterHeader))
         case 400..<500:
             return .rejected(status: status, body)
         default:
             return .http(status, body)
+        }
+    }
+
+    /// Longest wait accepted from a server; anything above it is treated as a mistake
+    static let maxRetryAfter: TimeInterval = 86_400
+
+    /// Seconds only. Anything else (an HTTP date, negative, over a day, NaN) gives nil, and
+    /// the caller falls back to its own backoff.
+    static func parseRetryAfter(_ header: String?) -> TimeInterval? {
+        guard let header, let seconds = TimeInterval(header.trimmingCharacters(in: .whitespaces)),
+              seconds >= 0, seconds <= maxRetryAfter else { return nil }
+        return seconds
+    }
+
+    /// Classifies the usage endpoint's answer
+    static func usageResult(status: Int, data: Data, retryAfterHeader: String?) -> FetchResult {
+        switch status {
+        case 200: return .success(data)
+        case 401: return .unauthorized
+        case 429: return .rateLimited(retryAfter: parseRetryAfter(retryAfterHeader))
+        case 500..<600: return .serverError(status, retryAfter: parseRetryAfter(retryAfterHeader))
+        default: return .failure(L("error.http", status))
         }
     }
 
@@ -141,12 +167,12 @@ struct OAuthClient: Sendable {
 
         do {
             let (data, response) = try await session.data(for: request)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            switch status {
-            case 200: return .success(data)
-            case 401: return .unauthorized
-            default: return .failure(L("error.http", status))
-            }
+            let http = response as? HTTPURLResponse
+            return Self.usageResult(
+                status: http?.statusCode ?? 0,
+                data: data,
+                retryAfterHeader: http?.value(forHTTPHeaderField: "Retry-After")
+            )
         } catch {
             return .failure(error.localizedDescription)
         }
