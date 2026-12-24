@@ -285,9 +285,7 @@ struct DirectoryLock: Sendable {
     let staleAfter: TimeInterval
     /// How often a held lock is touched
     let touchEvery: TimeInterval
-    /// A new lock must be opened this soon after making it. Later (the Mac slept in between),
-    /// it may have been taken over, and what we opened may be someone else's. Well below the
-    /// 10 s after which Claude Code's lock library takes a lock over at the earliest.
+    /// Only for file systems without an exclusive rename, see `makeInPlace`
     let claimWithin: Duration
 
     init(path: URL, staleAfter: TimeInterval = 15, touchEvery: TimeInterval = 3, claimWithin: Duration = .seconds(5)) {
@@ -310,22 +308,41 @@ struct DirectoryLock: Sendable {
 
     /// Tek deneme, bekleme yok
     func tryAcquire() -> Held? {
-        let manager = FileManager.default
-        var made = ContinuousClock.now // keeps running while the Mac sleeps
-        do {
-            try manager.createDirectory(at: path, withIntermediateDirectories: false)
-        } catch let error as CocoaError where error.code == .fileWriteFileExists {
-            guard isStale() else { return nil }
-            // Bayat kilidi temizle ve hemen yeniden dene; ikinci deneme de dolu ise başka süreç kaptı demektir
-            try? manager.removeItem(at: path)
-            made = .now
-            guard (try? manager.createDirectory(at: path, withIntermediateDirectories: false)) != nil else { return nil }
-        } catch {
+        if let held = make() { return held }
+        // Bayat kilidi temizle ve hemen yeniden dene; ikinci deneme de dolu ise başka süreç kaptı demektir
+        return removeStale() ? make() : nil
+    }
+
+    /// Makes the directory under a private name, opens it, and only then moves it into place.
+    /// So the handle is certainly on our own directory, whatever others do to the path.
+    private func make() -> Held? {
+        let staging = privateName()
+        guard mkdir(staging.path, 0o755) == 0 else { return nil }
+        let descriptor = open(staging.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard descriptor >= 0 else {
+            rmdir(staging.path)
             return nil
         }
+        if renamex_np(staging.path, path.path, UInt32(RENAME_EXCL)) == 0 {
+            futimes(descriptor, nil) // the Mac may have slept since mkdir
+            return Held(path: path, descriptor: descriptor, touchEvery: touchEvery)
+        }
+        let failure = errno
+        close(descriptor)
+        rmdir(staging.path)
+        return failure == ENOTSUP || failure == EINVAL ? makeInPlace() : nil
+    }
+
+    /// Some network file systems can't rename without replacing. There, a new lock must be
+    /// opened soon after making it: later (the Mac slept in between) it may have been taken
+    /// over, and what we opened may be someone else's. `claimWithin` is well below the 10 s
+    /// after which Claude Code's lock library takes a lock over at the earliest.
+    func makeInPlace() -> Held? {
+        let start = ContinuousClock.now // keeps running while the Mac sleeps
+        guard mkdir(path.path, 0o755) == 0 else { return nil }
         let descriptor = open(path.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard descriptor >= 0 else { return nil }
-        guard made.duration(to: .now) < claimWithin else {
+        guard start.duration(to: .now) < claimWithin else {
             // Leave it alone; if it is ours after all, it goes stale by itself
             close(descriptor)
             return nil
@@ -333,10 +350,34 @@ struct DirectoryLock: Sendable {
         return Held(path: path, descriptor: descriptor, touchEvery: touchEvery)
     }
 
-    private func isStale() -> Bool {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path.path),
-              let modified = attributes[.modificationDate] as? Date else { return false }
-        return Date().timeIntervalSince(modified) > staleAfter
+    /// Removes the lock if it's abandoned. Someone else may be doing the same and already
+    /// have made a new one, so it's moved aside first, and put back if it isn't the one we
+    /// looked at. `beforeMoving` lets a test get in between.
+    func removeStale(beforeMoving: () -> Void = {}) -> Bool {
+        let descriptor = open(path.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard descriptor >= 0 else { return false }
+        defer { close(descriptor) } // open until the end, so its inode can't be reused
+        var stale = stat(), moved = stat()
+        guard fstat(descriptor, &stale) == 0 else { return false }
+        let modified = Date(timeIntervalSince1970: TimeInterval(stale.st_mtimespec.tv_sec))
+        guard Date().timeIntervalSince(modified) > staleAfter else { return false }
+
+        beforeMoving()
+        let aside = privateName()
+        guard rename(path.path, aside.path) == 0 else { return false }
+        guard lstat(aside.path, &moved) == 0, moved.st_dev == stale.st_dev, moved.st_ino == stale.st_ino else {
+            // If a third one got in meanwhile, theirs stays; the holder of the one we moved
+            // sees with `isHeld` that it's gone
+            if renamex_np(aside.path, path.path, UInt32(RENAME_EXCL)) != 0 { rmdir(aside.path) }
+            return false
+        }
+        try? FileManager.default.removeItem(at: aside)
+        return true
+    }
+
+    /// Beside the lock, because a rename can't cross file systems
+    private func privateName() -> URL {
+        path.deletingLastPathComponent().appendingPathComponent("\(path.lastPathComponent).claudebar-\(UUID().uuidString)")
     }
 
     /// A lock we hold. Touches it until `release()`, so nobody takes it for abandoned.

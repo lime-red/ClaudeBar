@@ -97,8 +97,45 @@ final class CredentialStoreTests: XCTestCase {
         let base = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: base) }
         let path = base.appendingPathComponent("x.lock")
-        XCTAssertNil(DirectoryLock(path: path, claimWithin: .zero).tryAcquire())
+        XCTAssertNil(DirectoryLock(path: path, claimWithin: .zero).makeInPlace())
         XCTAssertTrue(FileManager.default.fileExists(atPath: path.path), "may be someone else's lock")
+    }
+
+    /// Two programs find the same abandoned lock; the other one is quicker
+    func testClearingAnAbandonedLockSparesANewOne() throws {
+        let base = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let lock = DirectoryLock(path: base.appendingPathComponent("x.lock"))
+        try FileManager.default.createDirectory(at: lock.path, withIntermediateDirectories: false)
+        try age(lock.path, by: 60)
+
+        var other: DirectoryLock.Held?
+        XCTAssertFalse(lock.removeStale(beforeMoving: { other = lock.tryAcquire() }))
+        XCTAssertEqual(other?.isHeld, true, "removed the new holder's lock")
+        XCTAssertNil(lock.tryAcquire())
+        other?.release()
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: base.path), [], "left something behind")
+    }
+
+    /// Many at once, starting from an abandoned lock: never two holders
+    func testOnlyOneOfManyGetsAnAbandonedLock() async throws {
+        let base = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let lock = DirectoryLock(path: base.appendingPathComponent("x.lock"))
+        for _ in 0..<50 {
+            try FileManager.default.createDirectory(at: lock.path, withIntermediateDirectories: false)
+            try age(lock.path, by: 60)
+            let holders = await withTaskGroup(of: DirectoryLock.Held?.self) { group in
+                for _ in 0..<8 { group.addTask { lock.tryAcquire() } }
+                var held: [DirectoryLock.Held] = []
+                for await one in group { if let one { held.append(one) } }
+                return held
+            }
+            XCTAssertLessThanOrEqual(holders.filter(\.isHeld).count, 1)
+            holders.forEach { $0.release() }
+            try? FileManager.default.removeItem(at: lock.path)
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: base.path), [])
     }
 
     private func temporaryFolder() throws -> URL {
