@@ -92,17 +92,16 @@ final class CredentialStoreTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: path.path), "removed someone else's lock")
     }
 
-    /// The Mac may sleep between making the lock and opening it, and someone may take it over
-    func testALockOpenedTooLateIsNotClaimed() throws {
+    /// The Mac may sleep while we take a lock, and others may take it for abandoned by then
+    func testALockThatTookTooLongIsGivenUp() throws {
         let base = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: base) }
-        let path = base.appendingPathComponent("x.lock")
-        XCTAssertNil(DirectoryLock(path: path, claimWithin: .zero).makeInPlace())
-        XCTAssertTrue(FileManager.default.fileExists(atPath: path.path), "may be someone else's lock")
+        XCTAssertNil(DirectoryLock(path: base.appendingPathComponent("x.lock"), claimWithin: .zero).tryAcquire())
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: base.path), [])
     }
 
     /// Two programs find the same abandoned lock; the other one is quicker
-    func testClearingAnAbandonedLockSparesANewOne() throws {
+    func testReplacingAnAbandonedLockSparesANewOne() throws {
         let base = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: base) }
         let lock = DirectoryLock(path: base.appendingPathComponent("x.lock"))
@@ -110,19 +109,30 @@ final class CredentialStoreTests: XCTestCase {
         try age(lock.path, by: 60)
 
         var other: DirectoryLock.Held?
-        XCTAssertFalse(lock.removeStale(beforeMoving: { other = lock.tryAcquire() }))
+        XCTAssertNil(lock.tryAcquire(beforeSwap: { other = lock.tryAcquire() }))
         XCTAssertEqual(other?.isHeld, true, "removed the new holder's lock")
-        XCTAssertNil(lock.tryAcquire())
         other?.release()
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: base.path), [], "left something behind")
     }
 
-    /// Many at once, starting from an abandoned lock: never two holders
+    /// Its holder was only asleep, and wakes up just before we replace it
+    func testALockTouchedAgainIsNotReplaced() throws {
+        let base = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let lock = DirectoryLock(path: base.appendingPathComponent("x.lock"))
+        let sleeper = try XCTUnwrap(lock.tryAcquire())
+        try age(lock.path, by: 60)
+        XCTAssertNil(lock.tryAcquire(beforeSwap: { try? self.age(lock.path, by: 0) }))
+        XCTAssertTrue(sleeper.isHeld)
+        sleeper.release()
+    }
+
+    /// Many at once, starting from an abandoned lock: exactly one gets it
     func testOnlyOneOfManyGetsAnAbandonedLock() async throws {
         let base = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: base) }
         let lock = DirectoryLock(path: base.appendingPathComponent("x.lock"))
-        for _ in 0..<50 {
+        for _ in 0..<100 {
             try FileManager.default.createDirectory(at: lock.path, withIntermediateDirectories: false)
             try age(lock.path, by: 60)
             let holders = await withTaskGroup(of: DirectoryLock.Held?.self) { group in
@@ -131,7 +141,7 @@ final class CredentialStoreTests: XCTestCase {
                 for await one in group { if let one { held.append(one) } }
                 return held
             }
-            XCTAssertLessThanOrEqual(holders.filter(\.isHeld).count, 1)
+            XCTAssertEqual(holders.count, 1)
             holders.forEach { $0.release() }
             try? FileManager.default.removeItem(at: lock.path)
         }

@@ -285,7 +285,9 @@ struct DirectoryLock: Sendable {
     let staleAfter: TimeInterval
     /// How often a held lock is touched
     let touchEvery: TimeInterval
-    /// Only for file systems without an exclusive rename, see `makeInPlace`
+    /// A new lock must be in place this soon after its timestamp was set, or it could already
+    /// have been taken for abandoned (the Mac may sleep at any point). Well below the 10 s
+    /// after which Claude Code's lock library takes a lock over at the earliest.
     let claimWithin: Duration
 
     init(path: URL, staleAfter: TimeInterval = 15, touchEvery: TimeInterval = 3, claimWithin: Duration = .seconds(5)) {
@@ -307,77 +309,65 @@ struct DirectoryLock: Sendable {
     }
 
     /// Tek deneme, bekleme yok
-    func tryAcquire() -> Held? {
-        if let held = make() { return held }
-        // Bayat kilidi temizle ve hemen yeniden dene; ikinci deneme de dolu ise başka süreç kaptı demektir
-        return removeStale() ? make() : nil
-    }
-
-    /// Makes the directory under a private name, opens it, and only then moves it into place.
-    /// So the handle is certainly on our own directory, whatever others do to the path.
-    private func make() -> Held? {
-        let staging = privateName()
+    ///
+    /// The directory is made and opened under a private name and then moved into place, so
+    /// the handle is certainly on our own directory. An abandoned lock is swapped for ours in
+    /// one step: the path is never free, so nobody else can get in while we check that what
+    /// we replaced really was the abandoned one. `beforeSwap` lets a test get in between.
+    ///
+    /// Needs a file system that can do both (APFS and HFS+ can). On any other, a network home
+    /// for example, it always fails, and refreshing the login is left to Claude Code.
+    func tryAcquire(beforeSwap: () -> Void = {}) -> Held? {
+        // Beside the lock, because a rename can't cross file systems
+        let staging = path.deletingLastPathComponent()
+            .appendingPathComponent("\(path.lastPathComponent).claudebar-\(UUID().uuidString)")
         guard mkdir(staging.path, 0o755) == 0 else { return nil }
         let descriptor = open(staging.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard descriptor >= 0 else {
             rmdir(staging.path)
             return nil
         }
-        if renamex_np(staging.path, path.path, UInt32(RENAME_EXCL)) == 0 {
-            futimes(descriptor, nil) // the Mac may have slept since mkdir
-            return Held(path: path, descriptor: descriptor, touchEvery: touchEvery)
-        }
-        let failure = errno
-        close(descriptor)
-        rmdir(staging.path)
-        return failure == ENOTSUP || failure == EINVAL ? makeInPlace() : nil
-    }
+        let touched = ContinuousClock.now // keeps running while the Mac sleeps
+        futimes(descriptor, nil)
 
-    /// Some network file systems can't rename without replacing. There, a new lock must be
-    /// opened soon after making it: later (the Mac slept in between) it may have been taken
-    /// over, and what we opened may be someone else's. `claimWithin` is well below the 10 s
-    /// after which Claude Code's lock library takes a lock over at the earliest.
-    func makeInPlace() -> Held? {
-        let start = ContinuousClock.now // keeps running while the Mac sleeps
-        guard mkdir(path.path, 0o755) == 0 else { return nil }
-        let descriptor = open(path.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
-        guard descriptor >= 0 else { return nil }
-        guard start.duration(to: .now) < claimWithin else {
-            // Leave it alone; if it is ours after all, it goes stale by itself
+        guard renamex_np(staging.path, path.path, UInt32(RENAME_EXCL)) == 0
+                || replaceAbandoned(with: staging, beforeSwap: beforeSwap) else {
             close(descriptor)
+            rmdir(staging.path)
             return nil
         }
-        return Held(path: path, descriptor: descriptor, touchEvery: touchEvery)
+        let held = Held(path: path, descriptor: descriptor, touchEvery: touchEvery)
+        guard touched.duration(to: .now) < claimWithin else {
+            held.release()
+            return nil
+        }
+        return held
     }
 
-    /// Removes the lock if it's abandoned. Someone else may be doing the same and already
-    /// have made a new one, so it's moved aside first, and put back if it isn't the one we
-    /// looked at. `beforeMoving` lets a test get in between.
-    func removeStale(beforeMoving: () -> Void = {}) -> Bool {
-        let descriptor = open(path.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
-        guard descriptor >= 0 else { return false }
-        defer { close(descriptor) } // open until the end, so its inode can't be reused
-        var stale = stat(), moved = stat()
-        guard fstat(descriptor, &stale) == 0 else { return false }
-        let modified = Date(timeIntervalSince1970: TimeInterval(stale.st_mtimespec.tv_sec))
-        guard Date().timeIntervalSince(modified) > staleAfter else { return false }
+    /// Swaps an abandoned lock for the one at `staging` and removes it. If the lock isn't
+    /// abandoned, or not any more, nothing changes and `staging` is still there.
+    private func replaceAbandoned(with staging: URL, beforeSwap: () -> Void) -> Bool {
+        // Kept open until the end, so its inode can't be reused
+        let abandoned = open(path.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard abandoned >= 0 else { return false }
+        defer { close(abandoned) }
+        var seen = stat(), replaced = stat()
+        guard fstat(abandoned, &seen) == 0, isStale(seen) else { return false }
 
-        beforeMoving()
-        let aside = privateName()
-        guard rename(path.path, aside.path) == 0 else { return false }
-        guard lstat(aside.path, &moved) == 0, moved.st_dev == stale.st_dev, moved.st_ino == stale.st_ino else {
-            // If a third one got in meanwhile, theirs stays; the holder of the one we moved
-            // sees with `isHeld` that it's gone
-            if renamex_np(aside.path, path.path, UInt32(RENAME_EXCL)) != 0 { rmdir(aside.path) }
+        beforeSwap()
+        guard renamex_np(staging.path, path.path, UInt32(RENAME_SWAP)) == 0 else { return false }
+        // Someone may have replaced it since, or its holder may have woken up and touched it
+        guard lstat(staging.path, &replaced) == 0, replaced.st_dev == seen.st_dev,
+              replaced.st_ino == seen.st_ino, isStale(replaced) else {
+            renamex_np(staging.path, path.path, UInt32(RENAME_SWAP))
             return false
         }
-        try? FileManager.default.removeItem(at: aside)
+        try? FileManager.default.removeItem(at: staging)
         return true
     }
 
-    /// Beside the lock, because a rename can't cross file systems
-    private func privateName() -> URL {
-        path.deletingLastPathComponent().appendingPathComponent("\(path.lastPathComponent).claudebar-\(UUID().uuidString)")
+    private func isStale(_ info: stat) -> Bool {
+        Date().timeIntervalSince(Date(timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec))) > staleAfter
     }
 
     /// A lock we hold. Touches it until `release()`, so nobody takes it for abandoned.
