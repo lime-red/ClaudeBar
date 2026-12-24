@@ -125,8 +125,6 @@
 "codex.section" = "Codex 计划使用限额";
 "codex.weekly" = "每周";
 "codex.no_limits" = "Codex 未报告会话或每周限额。";
-"codex.limit.session" = "Codex 会话限额";
-"codex.limit.weekly" = "Codex 每周限额";
 "codex.error.not_found" = "在设置中的路径找不到 Codex。";
 "codex.error.login" = "Codex 需要 ChatGPT 登录。请在终端运行 'codex login'；ClaudeBar 会自动获取新的登录。";
 "codex.error.retrying" = "无法读取 Codex 限额。将自动重试。";

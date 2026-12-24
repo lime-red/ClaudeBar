@@ -125,8 +125,6 @@
 "codex.section" = "Codex plan kullanım limitleri";
 "codex.weekly" = "Haftalık";
 "codex.no_limits" = "Codex oturum veya haftalık limit bildirmedi.";
-"codex.limit.session" = "Codex oturumu";
-"codex.limit.weekly" = "Codex haftalık";
 "codex.error.not_found" = "Ayarlar'daki yolda Codex bulunamadı.";
 "codex.error.login" = "Codex için ChatGPT oturumu gerekiyor. Terminal'de 'codex login' çalıştırın; ClaudeBar yeni oturumu kendiliğinden alır.";
 "codex.error.retrying" = "Codex limitleri okunamadı. Otomatik olarak tekrar denenecek.";

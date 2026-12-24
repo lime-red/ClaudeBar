@@ -125,8 +125,6 @@
 "codex.section" = "Лимиты использования плана Codex";
 "codex.weekly" = "Неделя";
 "codex.no_limits" = "Codex не сообщил ни сессионного, ни недельного лимита.";
-"codex.limit.session" = "Сессия Codex";
-"codex.limit.weekly" = "Codex недельный";
 "codex.error.not_found" = "Codex не найден по пути, указанному в настройках.";
 "codex.error.login" = "Для Codex нужен вход через ChatGPT. Выполните 'codex login' в Терминале; ClaudeBar подхватит вход сам.";
 "codex.error.retrying" = "Не удалось получить лимиты Codex. Повтор будет выполнен автоматически.";

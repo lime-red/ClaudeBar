@@ -125,8 +125,6 @@
 "codex.section" = "Codex plan usage limits";
 "codex.weekly" = "Weekly";
 "codex.no_limits" = "Codex reported no session or weekly limit.";
-"codex.limit.session" = "Codex session limit";
-"codex.limit.weekly" = "Codex weekly limit";
 "codex.error.not_found" = "Can't find Codex at the path in Settings.";
 "codex.error.login" = "Codex needs a ChatGPT login. Run 'codex login' in Terminal; ClaudeBar picks it up by itself.";
 "codex.error.retrying" = "Couldn't read the Codex limits. Retrying automatically.";
