@@ -50,6 +50,8 @@ final class RefreshFailureTests: XCTestCase {
         XCTAssertFalse(error.needsLogin)
         XCTAssertEqual(error.detail, "HTTP 429, retry after 120 s")
         XCTAssertEqual(classify(429, "", retryAfter: "soon"), .rateLimited(retryAfter: nil))
+        // #8: used to crash while building `detail`
+        XCTAssertEqual(classify(429, "", retryAfter: "99999999999999999999").detail, "HTTP 429")
     }
 
     func testServerErrorsAreTransient() {
@@ -89,6 +91,9 @@ final class RefreshFailureTests: XCTestCase {
         XCTAssertEqual(backoff.notBefore, now.addingTimeInterval(7))
         backoff.reset()
         XCTAssertEqual(backoff, RefreshBackoff())
+        backoff.recordFailure(now: now, retryAfter: 0) // would be no backoff at all
+        XCTAssertEqual(backoff.notBefore, now.addingTimeInterval(RefreshBackoff.base))
+        backoff.reset()
         XCTAssertTrue(backoff.allowsAttempt(now: now))
     }
 

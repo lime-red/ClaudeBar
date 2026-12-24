@@ -137,3 +137,7 @@
 /* Notification permission */
 "settings.notifications_open" = "打开";
 "settings.notifications_failed" = "macOS 无法发送通知。";
+
+/* Usage API problems */
+"error.usage_rate_limited" = "Anthropic 正在临时限制用量查询。这不是您的 Claude 套餐限额。将自动重试。";
+"error.usage_server" = "Anthropic 的用量服务出现问题。将自动重试。";

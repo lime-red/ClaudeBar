@@ -137,3 +137,7 @@
 /* Notification permission */
 "settings.notifications_open" = "Aç";
 "settings.notifications_failed" = "macOS bir bildirimi iletemedi.";
+
+/* Usage API problems */
+"error.usage_rate_limited" = "Anthropic kullanım sorgularını geçici olarak sınırlıyor. Bu, Claude plan limitiniz değil. Otomatik olarak tekrar denenecek.";
+"error.usage_server" = "Anthropic'in kullanım servisi sorun yaşıyor. Otomatik olarak tekrar denenecek.";
