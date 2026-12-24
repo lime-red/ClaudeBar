@@ -461,24 +461,24 @@ final class UsageService {
     private func notifyThresholds(for new: UsageResponse) {
         var tracked: [LimitAlerts.Tracked] = []
         if let bucket = new.fiveHour, bucket.hasData {
-            tracked.append(.init(key: "five_hour", name: L("limit.current_session"), product: "Claude", bucket: bucket))
+            tracked.append(.init(key: "five_hour", name: L("limit.current_session"), bucket: bucket))
         }
         if let bucket = new.sevenDay, bucket.hasData {
-            tracked.append(.init(key: "seven_day", name: L("limit.weekly"), product: "Claude", bucket: bucket))
+            tracked.append(.init(key: "seven_day", name: L("limit.weekly"), bucket: bucket))
         }
         if let bucket = new.sevenDaySonnet, bucket.hasData {
-            tracked.append(.init(key: "seven_day_sonnet", name: L("limit.sonnet_weekly"), product: "Claude", bucket: bucket))
+            tracked.append(.init(key: "seven_day_sonnet", name: L("limit.sonnet_weekly"), bucket: bucket))
         }
         if let bucket = new.sevenDayOpus, bucket.hasData {
-            tracked.append(.init(key: "seven_day_opus", name: L("limit.opus_weekly"), product: "Claude", bucket: bucket))
+            tracked.append(.init(key: "seven_day_opus", name: L("limit.opus_weekly"), bucket: bucket))
         }
         for limit in new.modelLimits {
             guard let name = limit.modelName else { continue }
-            tracked.append(.init(key: "model:\(name.lowercased())", name: L("limit.model_weekly", name), product: "Claude", bucket: limit.bucket))
+            tracked.append(.init(key: "model:\(name.lowercased())", name: L("limit.model_weekly", name), bucket: limit.bucket))
         }
         if let extra = new.extraUsage, extra.isEnabled {
             let bucket = UsageBucket(utilization: Double(extra.percent), resetsAt: nil)
-            tracked.append(.init(key: "extra_usage", name: L("limit.extra_usage"), product: "Claude", bucket: bucket))
+            tracked.append(.init(key: "extra_usage", name: L("limit.extra_usage"), bucket: bucket))
         }
 
         alerts.check(tracked, settings: thresholdSettings)

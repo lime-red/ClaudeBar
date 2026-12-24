@@ -45,7 +45,8 @@
 
 /* About */
 "about.title" = "Acerca de";
-"about.description" = "Una aplicación ligera de barra de menú para monitorear los límites de uso de Claude y Codex.";
+"about.description" = "Una aplicación ligera de barra de menú para monitorear los límites de uso de Claude.";
+"about.description_codex" = "Una aplicación ligera de barra de menú para monitorear los límites de uso de Claude y Codex.";
 "about.created_by" = "Creado por";
 "about.github" = "GitHub";
 "about.report_issue" = "Reportar problema";
@@ -78,7 +79,7 @@
 "notification.limit_body" = "Has alcanzado tu %@.";
 "notification.limit_body_resets" = "Has alcanzado tu %@. Se restablece en %@.";
 "notification.reset_title" = "Límite restablecido";
-"notification.reset_body" = "Tu %@ se ha restablecido. Puedes seguir usando %@.";
+"notification.reset_body" = "Tu %@ se ha restablecido.";
 "notification.test_50_body" = "Has usado el 50% del límite de tu sesión actual.";
 "notification.test_75_body" = "Has usado el 75% del límite de tu sesión actual.";
 "notification.test_limit_body" = "Has alcanzado el límite de tu sesión actual. Se restablece en %@.";

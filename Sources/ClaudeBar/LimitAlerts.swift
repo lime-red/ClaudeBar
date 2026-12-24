@@ -8,16 +8,23 @@ final class LimitAlerts {
     struct Tracked {
         let key: String
         let name: String
-        /// "Claude" or "Codex"
-        let product: String
         let bucket: UsageBucket
     }
 
-    private let notifier: Notifier
+    private let send: (_ title: String, _ body: String) -> Void
     private var previous: [String: BucketSnapshot] = [:]
 
-    init(notifier: Notifier) {
-        self.notifier = notifier
+    init(send: @escaping (_ title: String, _ body: String) -> Void) {
+        self.send = send
+    }
+
+    convenience init(notifier: Notifier) {
+        self.init(send: { notifier.send(title: $0, body: $1) })
+    }
+
+    /// Forgets the history, so numbers from another account aren't compared with it
+    func reset() {
+        previous.removeAll()
     }
 
     func check(_ tracked: [Tracked], settings: ThresholdSettings) {
@@ -35,9 +42,9 @@ final class LimitAlerts {
     private func deliver(_ event: UsageEvent, for item: Tracked) {
         switch event {
         case .reached50:
-            notifier.send(title: L("notification.50_title"), body: L("notification.50_body", item.name))
+            send(L("notification.50_title"), L("notification.50_body", item.name))
         case .reached75:
-            notifier.send(title: L("notification.75_title"), body: L("notification.75_body", item.name))
+            send(L("notification.75_title"), L("notification.75_body", item.name))
         case .limitReached:
             let body: String
             if let remaining = item.bucket.remainingText() {
@@ -45,9 +52,9 @@ final class LimitAlerts {
             } else {
                 body = L("notification.limit_body", item.name)
             }
-            notifier.send(title: L("notification.limit_title"), body: body)
+            send(L("notification.limit_title"), body)
         case .reset:
-            notifier.send(title: L("notification.reset_title"), body: L("notification.reset_body", item.name, item.product))
+            send(L("notification.reset_title"), L("notification.reset_body", item.name))
         }
     }
 }

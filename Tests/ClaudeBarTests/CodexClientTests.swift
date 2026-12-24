@@ -17,6 +17,7 @@ final class CodexClientTests: XCTestCase {
         XCTAssertEqual(limits.session?.bucket.percent, 21)
         XCTAssertEqual(limits.weekly?.bucket.percent, 98)
         XCTAssertEqual(limits.highestPercent, 98)
+        XCTAssertEqual(limits.accountId, "00000000-0000-0000-0000-000000000000")
         XCTAssertEqual(limits.snapshot.planType, "plus")
         // Seconds, not milliseconds
         XCTAssertEqual(limits.session?.bucket.resetDate, Date(timeIntervalSince1970: 1_798_086_353))
@@ -132,6 +133,17 @@ final class CodexClientTests: XCTestCase {
         XCTAssertEqual(find("/x/codex", ["/x/codex", "/opt/homebrew/bin/codex"]), "/x/codex")
         // A wrong override must not fall back to another install
         XCTAssertNil(find("/wrong/codex", ["/opt/homebrew/bin/codex"]))
+    }
+
+    func testNvmInstallIsNoticed() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: home) }
+        let bin = home.appendingPathComponent(".nvm/versions/node/v24.0.0/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        XCTAssertFalse(CodexClient.hasNvmInstall(home: home.path))
+        let codex = bin.appendingPathComponent("codex").path
+        XCTAssertTrue(FileManager.default.createFile(atPath: codex, contents: Data(), attributes: [.posixPermissions: 0o755]))
+        XCTAssertTrue(CodexClient.hasNvmInstall(home: home.path))
     }
 
     func testEnvironmentPutsTheBinaryFolderFirst() {

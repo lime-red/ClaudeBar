@@ -127,7 +127,7 @@ Click the ⚙️ icon to configure:
 | Language | Choose app language (System, English, Turkish, 中文, Español, Русский) |
 | Refresh interval | How often to fetch usage data (30s - 5m) |
 | Show Codex | Show Codex plan limits (only offered when Codex is found) |
-| Path to codex | Full path to the `codex` command, for installs ClaudeBar doesn't find itself, such as nvm. Press Return to save |
+| Path to codex | Full path to the `codex` command, for installs ClaudeBar doesn't find itself, such as nvm. Press Return to save. If the setting isn't offered, run `defaults write com.claudebar.app codexBinaryPath /full/path/to/codex` and restart ClaudeBar |
 | Notify when 50% used | Send notification at 50% usage |
 | Notify when 75% used | Send notification at 75% usage |
 | Notify when limit reached | Send notification when limit is reached |

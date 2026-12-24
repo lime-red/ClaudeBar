@@ -29,6 +29,25 @@ struct UsageView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // The footer stays put; what's above it scrolls when the screen is too short
+            CappedHeight(maxHeight: maxPanelHeight) {
+                ScrollView(.vertical) { panels }
+                    .scrollBounceBehavior(.basedOnSize)
+            }
+            footer
+        }
+        .frame(minWidth: 340, idealWidth: 340)
+        .fixedSize(horizontal: true, vertical: false)
+        .id(service.languageRefreshID)
+    }
+
+    /// The screen below the menu bar, less room for the footer and the window's margins
+    private var maxPanelHeight: CGFloat {
+        max(200, (NSScreen.main?.visibleFrame.height ?? 800) - 60)
+    }
+
+    private var panels: some View {
+        VStack(alignment: .leading, spacing: 0) {
             if let usage = service.usage {
                 // The numbers below are old: say why, instead of only showing them
                 if service.isStale {
@@ -91,12 +110,8 @@ struct UsageView: View {
                 aboutPanel
                 divider
             }
-
-            footer
         }
-        .frame(minWidth: 340, idealWidth: 340)
-        .fixedSize(horizontal: true, vertical: false)
-        .id(service.languageRefreshID)
+        .frame(minWidth: 340, alignment: .leading)
     }
 
     // MARK: - Weekly Rows
@@ -315,7 +330,7 @@ struct UsageView: View {
             Text(L("about.title"))
                 .font(.system(size: 13, weight: .semibold))
 
-            Text(L("about.description"))
+            Text(L(codex.isVisible ? "about.description_codex" : "about.description"))
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -651,6 +666,24 @@ struct UsageView: View {
             .foregroundStyle(.tertiary)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
+    }
+}
+
+// MARK: - Capped Height
+
+/// Gives its one child the height it asks for, up to `maxHeight`. A plain
+/// `frame(maxHeight:)` would stretch a ScrollView to the maximum even with little in it.
+private struct CappedHeight: Layout {
+    let maxHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let ideal = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: ideal.width, height: min(ideal.height, maxHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

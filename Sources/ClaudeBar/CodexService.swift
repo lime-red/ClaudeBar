@@ -29,11 +29,11 @@ final class CodexService {
     var isVisible: Bool { isEnabled && (isInstalled || !binaryPath.isEmpty) }
     var isStale: Bool { isVisible && limits != nil && error != nil }
 
-    /// Settings stay hidden for people without Codex. Its data folder counts as a sign of
-    /// it, because an install we can't find is exactly when the path field is needed.
+    /// Settings stay hidden for people without Codex. Looks at the disk rather than at
+    /// `isInstalled`, which stays false while Codex is switched off. nvm installs count,
+    /// because they need the path field.
     var showsSettings: Bool {
-        isInstalled || !binaryPath.isEmpty
-            || FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.codex")
+        !binaryPath.isEmpty || CodexClient.locateBinary(override: "") != nil || CodexClient.hasNvmInstall()
     }
 
     /// The number for the menu bar: whichever limit is closer to running out
@@ -95,6 +95,7 @@ final class CodexService {
 
         switch result {
         case .success(let fresh):
+            if limits == nil || limits?.accountId != fresh.accountId { alerts.reset() }
             limits = fresh
             error = nil
             errorDetail = nil
@@ -115,10 +116,10 @@ final class CodexService {
     private func tracked(_ limits: CodexLimits) -> [LimitAlerts.Tracked] {
         var tracked: [LimitAlerts.Tracked] = []
         if let window = limits.session {
-            tracked.append(.init(key: "codex:session", name: L("codex.limit.session"), product: "Codex", bucket: window.bucket))
+            tracked.append(.init(key: "codex:session", name: L("codex.limit.session"), bucket: window.bucket))
         }
         if let window = limits.weekly {
-            tracked.append(.init(key: "codex:weekly", name: L("codex.limit.weekly"), product: "Codex", bucket: window.bucket))
+            tracked.append(.init(key: "codex:weekly", name: L("codex.limit.weekly"), bucket: window.bucket))
         }
         return tracked
     }
@@ -132,6 +133,10 @@ final class CodexService {
         generation += 1
         timer?.invalidate()
         timer = nil
+        // Don't show another binary's numbers while the first answer is on its way
+        limits = nil
+        error = nil
+        errorDetail = nil
         guard isEnabled else { return }
         backoff.reset()
         Task { await refresh() }

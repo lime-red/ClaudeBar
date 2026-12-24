@@ -162,6 +162,13 @@ struct CodexClient: Sendable {
             .map { URL(fileURLWithPath: $0) }
     }
 
+    /// nvm keeps codex under the node version, so we can't pick one, only see that it's there
+    static func hasNvmInstall(home: String = NSHomeDirectory()) -> Bool {
+        let root = "\(home)/.nvm/versions/node"
+        let versions = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
+        return versions.contains { isExecutableFile("\(root)/\($0)/bin/codex") }
+    }
+
     /// FileManager calls a searchable directory executable too, so rule those out
     static func isExecutableFile(_ path: String) -> Bool {
         var isDirectory: ObjCBool = false
@@ -196,6 +203,8 @@ struct CodexLimits: Decodable, Equatable, Sendable {
 
     let rateLimits: Snapshot
     let rateLimitsByLimitId: [String: Snapshot]?
+    /// Only compared, to notice a switch to another account
+    let accountId: String?
 
     var snapshot: Snapshot { rateLimitsByLimitId?["codex"] ?? rateLimits }
 

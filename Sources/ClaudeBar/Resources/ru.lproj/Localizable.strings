@@ -45,7 +45,8 @@
 
 /* About */
 "about.title" = "О программе";
-"about.description" = "Лёгкое приложение в строке меню для мониторинга лимитов использования Claude и Codex.";
+"about.description" = "Лёгкое приложение в строке меню для мониторинга лимитов использования Claude.";
+"about.description_codex" = "Лёгкое приложение в строке меню для мониторинга лимитов использования Claude и Codex.";
 "about.created_by" = "Разработчик";
 "about.github" = "GitHub";
 "about.report_issue" = "Сообщить о проблеме";
@@ -78,7 +79,7 @@
 "notification.limit_body" = "Вы достигли лимита: %@.";
 "notification.limit_body_resets" = "Вы достигли лимита: %@. Сброс через %@.";
 "notification.reset_title" = "Лимит сброшен";
-"notification.reset_body" = "Ваш лимит (%@) сброшен. Вы можете продолжить использование %@.";
+"notification.reset_body" = "Ваш лимит (%@) сброшен.";
 "notification.test_50_body" = "Вы использовали 50% лимита текущей сессии.";
 "notification.test_75_body" = "Вы использовали 75% лимита текущей сессии.";
 "notification.test_limit_body" = "Вы достигли лимита текущей сессии. Сброс через %@.";

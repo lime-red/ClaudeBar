@@ -45,7 +45,8 @@
 
 /* About */
 "about.title" = "关于";
-"about.description" = "一款用于监控 Claude 和 Codex 使用限额的轻量级菜单栏应用。";
+"about.description" = "一款用于监控 Claude 使用限额的轻量级菜单栏应用。";
+"about.description_codex" = "一款用于监控 Claude 和 Codex 使用限额的轻量级菜单栏应用。";
 "about.created_by" = "开发者";
 "about.github" = "GitHub";
 "about.report_issue" = "报告问题";
@@ -78,7 +79,7 @@
 "notification.limit_body" = "您已达到 %@ 限额。";
 "notification.limit_body_resets" = "您已达到 %@ 限额。将在 %@ 后重置。";
 "notification.reset_title" = "限额已重置";
-"notification.reset_body" = "您的 %@ 已重置。您可以继续使用 %@。";
+"notification.reset_body" = "您的 %@ 已重置。";
 "notification.test_50_body" = "您已使用当前会话限额的 50%。";
 "notification.test_75_body" = "您已使用当前会话限额的 75%。";
 "notification.test_limit_body" = "您已达到当前会话限额。将在 %@ 后重置。";
