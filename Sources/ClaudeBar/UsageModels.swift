@@ -31,6 +31,9 @@ struct UsageResponse: Codable, Equatable {
         case limits
     }
 
+    /// The number for the menu bar. Model limits don't count: other models still work.
+    var menuBarPercent: Int? { MenuBarText.percent(session: fiveHour, weekly: sevenDay) }
+
     /// limits[] içindeki model bazlı haftalık kovalar, API sırası korunur
     var modelLimits: [ScopedLimit] {
         (limits ?? []).filter(\.isModelWeekly)

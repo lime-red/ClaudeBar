@@ -15,7 +15,7 @@ struct UsageBackoff: Equatable, Sendable {
             case .rateLimited(let seconds): (status, retryAfter) = (429, seconds)
             case .serverError(let code, let seconds): (status, retryAfter) = (code, seconds)
             }
-            return "HTTP \(status)" + (retryAfter.map { ", retry after \(Int($0)) s" } ?? "")
+            return "HTTP \(status)" + (retryAfter.map { ", retry after \(Int($0.rounded(.up))) s" } ?? "")
         }
     }
 
