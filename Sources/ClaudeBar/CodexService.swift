@@ -36,10 +36,10 @@ final class CodexService {
         !binaryPath.isEmpty || CodexClient.locateBinary(override: "") != nil || CodexClient.hasNvmInstall()
     }
 
-    /// The number for the menu bar: whichever limit is closer to running out
+    /// The number for the menu bar: nil while Codex is hidden
     var menuBarPercent: Int? {
         guard isVisible else { return nil }
-        return limits?.highestPercent
+        return limits?.menuBarPercent
     }
 
     /// Each poll starts a process, so don't follow Claude's 30 s setting

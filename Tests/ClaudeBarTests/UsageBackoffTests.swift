@@ -13,9 +13,8 @@ final class UsageBackoffTests: XCTestCase {
     func testParseRetryAfter() {
         XCTAssertEqual(OAuthClient.parseRetryAfter("120"), 120)
         XCTAssertEqual(OAuthClient.parseRetryAfter(" 1.5 "), 1.5)
-        XCTAssertEqual(OAuthClient.parseRetryAfter("0"), 0)
         XCTAssertEqual(OAuthClient.parseRetryAfter("86400"), 86_400)
-        for bad in [nil, "", "-1", "soon", "nan", "inf", "86401", "99999999999999999999", "Wed, 21 Oct 2026 07:28:00 GMT"] {
+        for bad in [nil, "", "0", "0.0", "-1", "soon", "nan", "inf", "86401", "99999999999999999999", "Wed, 21 Oct 2026 07:28:00 GMT"] {
             XCTAssertNil(OAuthClient.parseRetryAfter(bad), bad ?? "missing")
         }
     }
@@ -40,6 +39,22 @@ final class UsageBackoffTests: XCTestCase {
             XCTAssertNil(backoff.waiting(force: force, now: now.addingTimeInterval(120)))
         }
         XCTAssertEqual(backoff.problem?.detail, "HTTP 429, retry after 120 s")
+    }
+
+    /// The usage API sends "Retry-After: 0" with some 429s (#24)
+    func testZeroRetryAfterCountsAsNone() {
+        var backoff = UsageBackoff()
+        backoff.record(result(429, retryAfter: "0"), now: now)
+        XCTAssertEqual(backoff.problem?.detail, "HTTP 429")
+        XCTAssertNotNil(backoff.waiting(force: true, now: now.addingTimeInterval(59)))
+        XCTAssertNil(backoff.waiting(force: false, now: now.addingTimeInterval(60)))
+
+        // No wait was asked for, so the refresh button may retry a server error
+        backoff = UsageBackoff()
+        backoff.record(result(503, retryAfter: "0"), now: now)
+        XCTAssertNil(backoff.waiting(force: true, now: now))
+
+        XCTAssertEqual(UsageBackoff.Problem.rateLimited(retryAfter: 0.4).detail, "HTTP 429, retry after 1 s")
     }
 
     func testServerErrorsDoubleAndTheRefreshButtonMayRetry() {

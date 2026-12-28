@@ -16,7 +16,7 @@ final class CodexClientTests: XCTestCase {
         let limits = try XCTUnwrap(parse(Self.realReply))
         XCTAssertEqual(limits.session?.bucket.percent, 21)
         XCTAssertEqual(limits.weekly?.bucket.percent, 98)
-        XCTAssertEqual(limits.highestPercent, 98)
+        XCTAssertEqual(limits.menuBarPercent, 21)
         XCTAssertEqual(limits.accountId, "00000000-0000-0000-0000-000000000000")
         XCTAssertEqual(limits.snapshot.planType, "plus")
         // Seconds, not milliseconds
@@ -50,19 +50,19 @@ final class CodexClientTests: XCTestCase {
         let limits = try XCTUnwrap(parse(#"{"id":1,"result":{"rateLimits":{"primary":null,"secondary":null,"planType":null},"rateLimitsByLimitId":null}}"#))
         XCTAssertNil(limits.session)
         XCTAssertNil(limits.weekly)
-        XCTAssertNil(limits.highestPercent)
+        XCTAssertNil(limits.menuBarPercent)
     }
 
-    func testHighestPercentCanBeTheSession() throws {
-        let limits = try XCTUnwrap(parse(#"{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":80,"windowDurationMins":300},"secondary":{"usedPercent":5,"windowDurationMins":10080}}}}"#))
-        XCTAssertEqual(limits.highestPercent, 80)
+    func testMenuBarPercentIs100WhenTheWeekIsUsedUp() throws {
+        let limits = try XCTUnwrap(parse(#"{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":0,"windowDurationMins":300},"secondary":{"usedPercent":100,"windowDurationMins":10080}}}}"#))
+        XCTAssertEqual(limits.menuBarPercent, 100)
     }
 
     func testWeeklyOnlyAsPrimary() throws {
         let limits = try XCTUnwrap(parse(#"{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":10080,"resetsAt":null},"secondary":null,"planType":"plus"}}}"#))
         XCTAssertNil(limits.session)
         XCTAssertEqual(limits.weekly?.bucket.percent, 100)
-        XCTAssertEqual(limits.highestPercent, 100)
+        XCTAssertEqual(limits.menuBarPercent, 100)
         XCTAssertNil(limits.weekly?.bucket.resetDate)
     }
 
@@ -153,6 +153,32 @@ final class CodexClientTests: XCTestCase {
     }
 
     // MARK: - Menu bar text
+
+    func testMenuBarPercent() {
+        func percent(_ session: Double?, _ weekly: Double?) -> Int? {
+            MenuBarText.percent(session: UsageBucket(utilization: session, resetsAt: nil),
+                                weekly: UsageBucket(utilization: weekly, resetsAt: nil))
+        }
+        XCTAssertEqual(percent(0, 31), 0) // a fresh session, not the fuller week (#26)
+        XCTAssertEqual(percent(47, 39), 47)
+        XCTAssertEqual(percent(56, 99), 56)
+        XCTAssertEqual(percent(0, 99.6), 0) // rounds to 100, but isn't used up
+        XCTAssertEqual(percent(56, 100), 100) // the week is used up (#23)
+        XCTAssertEqual(percent(100, 40), 100)
+        XCTAssertEqual(percent(56, nil), 56)
+        XCTAssertEqual(percent(nil, 40), 40)
+        XCTAssertNil(percent(nil, nil))
+        XCTAssertNil(MenuBarText.percent(session: nil, weekly: nil))
+    }
+
+    func testClaudeMenuBarPercentIgnoresModelLimits() throws {
+        func percent(_ json: String) throws -> Int? {
+            try JSONDecoder().decode(UsageResponse.self, from: Data(json.utf8)).menuBarPercent
+        }
+        XCTAssertEqual(try percent(#"{"five_hour":{"utilization":56},"seven_day":{"utilization":100}}"#), 100)
+        XCTAssertEqual(try percent(#"{"five_hour":{"utilization":56},"seven_day":{"utilization":60},"seven_day_opus":{"utilization":100}}"#), 56)
+        XCTAssertNil(try percent("{}"))
+    }
 
     func testMenuBarText() {
         XCTAssertEqual(MenuBarText.make(claude: 42, codex: 17), "C 42% · X 17%")

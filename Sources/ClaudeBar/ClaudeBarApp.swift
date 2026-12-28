@@ -40,7 +40,7 @@ struct ClaudeBarApp: App {
             Image(systemName: attention || codex.isStale ? "exclamationmark.triangle" : "gauge.medium")
 
             if service.showPercentage,
-               let text = MenuBarText.make(claude: service.usage?.fiveHour?.knownPercent, codex: codex.menuBarPercent) {
+               let text = MenuBarText.make(claude: service.usage?.menuBarPercent, codex: codex.menuBarPercent) {
                 Text(text)
                     .font(.caption2)
                     .monospacedDigit()
@@ -53,6 +53,14 @@ struct ClaudeBarApp: App {
 /// The text beside the menu bar icon. One string, because MenuBarExtra labels may not
 /// show several separate text views.
 enum MenuBarText {
+    /// The number for one product: the session, unless the week is used up. Then nothing
+    /// is left to use, whatever the session says. Without a session window, the week.
+    static func percent(session: UsageBucket?, weekly: UsageBucket?) -> Int? {
+        // The raw value, like LimitAlerts: 99.6 rounds to 100 but isn't used up
+        if let weekly, let used = weekly.utilization, used >= 100 { return weekly.percent }
+        return session?.knownPercent ?? weekly?.knownPercent
+    }
+
     static func make(claude: Int?, codex: Int?) -> String? {
         switch (claude, codex) {
         case (let claude?, let codex?): return "C \(claude)% · X \(codex)%"

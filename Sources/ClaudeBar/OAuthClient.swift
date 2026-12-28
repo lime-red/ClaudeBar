@@ -53,7 +53,7 @@ struct OAuthClient: Sendable {
             case .invalidScope: return Self.describe(status: 400, nil, fallbackCode: "invalid_scope")
             case .rejected(let status, let body): return Self.describe(status: status, body, fallbackCode: nil)
             case .rateLimited(let retryAfter):
-                if let retryAfter { return "HTTP 429, retry after \(Int(retryAfter)) s" }
+                if let retryAfter { return "HTTP 429, retry after \(Int(retryAfter.rounded(.up))) s" }
                 return "HTTP 429"
             case .http(let status, let body): return Self.describe(status: status, body, fallbackCode: nil)
             case .transport(let message): return message
@@ -127,10 +127,11 @@ struct OAuthClient: Sendable {
     static let maxRetryAfter: TimeInterval = 86_400
 
     /// Seconds only. Anything else (an HTTP date, negative, over a day, NaN) gives nil, and
-    /// the caller falls back to its own backoff.
+    /// the caller falls back to its own backoff. So does 0, which the usage API sends with
+    /// some 429s: it names no wait, and showing "retry after 0 s" would be wrong.
     static func parseRetryAfter(_ header: String?) -> TimeInterval? {
         guard let header, let seconds = TimeInterval(header.trimmingCharacters(in: .whitespaces)),
-              seconds >= 0, seconds <= maxRetryAfter else { return nil }
+              seconds > 0, seconds <= maxRetryAfter else { return nil }
         return seconds
     }
 
