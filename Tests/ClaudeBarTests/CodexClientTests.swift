@@ -162,6 +162,7 @@ final class CodexClientTests: XCTestCase {
         XCTAssertEqual(percent(0, 31), 0) // a fresh session, not the fuller week (#26)
         XCTAssertEqual(percent(47, 39), 47)
         XCTAssertEqual(percent(56, 99), 56)
+        XCTAssertEqual(percent(0, 99.6), 0) // rounds to 100, but isn't used up
         XCTAssertEqual(percent(56, 100), 100) // the week is used up (#23)
         XCTAssertEqual(percent(100, 40), 100)
         XCTAssertEqual(percent(56, nil), 56)

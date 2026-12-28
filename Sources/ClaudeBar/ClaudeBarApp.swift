@@ -56,7 +56,8 @@ enum MenuBarText {
     /// The number for one product: the session, unless the week is used up. Then nothing
     /// is left to use, whatever the session says. Without a session window, the week.
     static func percent(session: UsageBucket?, weekly: UsageBucket?) -> Int? {
-        if let week = weekly?.knownPercent, week >= 100 { return week }
+        // The raw value, like LimitAlerts: 99.6 rounds to 100 but isn't used up
+        if let weekly, let used = weekly.utilization, used >= 100 { return weekly.percent }
         return session?.knownPercent ?? weekly?.knownPercent
     }
 
