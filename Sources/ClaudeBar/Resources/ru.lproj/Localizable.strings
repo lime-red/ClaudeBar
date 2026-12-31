@@ -77,7 +77,9 @@
 "notification.75_body" = "Вы использовали 75%% вашего лимита: %@.";
 "notification.limit_title" = "Лимит достигнут";
 "notification.limit_body" = "Вы достигли лимита: %@.";
+"notification.session_limit_body" = "Вы достигли лимита: %@.";
 "notification.limit_body_resets" = "Вы достигли лимита: %@. Сброс через %@.";
+"notification.session_limit_body_resets" = "Вы достигли лимита: %@. Сброс через %@.";
 "notification.reset_title" = "Лимит сброшен";
 "notification.reset_body" = "Ваш лимит (%@) сброшен.";
 "notification.test_50_body" = "Вы использовали 50% лимита текущей сессии.";
@@ -138,4 +140,5 @@
 
 /* Usage API problems */
 "error.usage_rate_limited" = "Anthropic временно ограничивает запросы данных об использовании. Это не лимит вашего плана Claude. Повтор будет выполнен автоматически.";
+"error.manual_rate_limited" = "Слишком много проверок за короткое время. ClaudeBar повторит запрос автоматически. Это не лимит вашего плана Claude.";
 "error.usage_server" = "Сервис данных об использовании Anthropic работает со сбоями. Повтор будет выполнен автоматически.";

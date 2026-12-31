@@ -45,7 +45,8 @@ final class LimitAlerts {
         // Not `percent`: that rounds 99.6 up, while there's still something left
         let usedUp = Set(tracked.filter { ($0.bucket.utilization ?? 0) >= 100 }.map(\.key))
         for item in tracked {
-            let snapshot = BucketSnapshot(percent: item.bucket.percent, resetsAt: item.bucket.resetsAt)
+            let percent = usedUp.contains(item.key) ? 100 : min(item.bucket.percent, 99)
+            let snapshot = BucketSnapshot(percent: percent, resetsAt: item.bucket.resetsAt)
             for event in UsageThresholds.events(previous: previous[item.key], current: snapshot, settings: settings) {
                 // Not worth announcing; the outer limit's own reset will be
                 if event == .reset, let outer = item.within, usedUp.contains(outer) { continue }
@@ -64,10 +65,11 @@ final class LimitAlerts {
             send(title("notification.75_title"), L("notification.75_body", item.name))
         case .limitReached:
             let body: String
+            let key = item.within == nil ? "notification.limit_body" : "notification.session_limit_body"
             if let remaining = item.bucket.remainingText() {
-                body = L("notification.limit_body_resets", item.name, remaining)
+                body = L(key + "_resets", item.name, remaining)
             } else {
-                body = L("notification.limit_body", item.name)
+                body = L(key, item.name)
             }
             send(title("notification.limit_title"), body)
         case .reset:

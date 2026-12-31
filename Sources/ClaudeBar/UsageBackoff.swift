@@ -21,6 +21,7 @@ struct UsageBackoff: Equatable, Sendable {
 
     private(set) var backoff = RefreshBackoff()
     private(set) var problem: Problem?
+    private(set) var limitedAfterManualRefresh = false
 
     /// The problem still being waited out, or nil if a call may be made. `force` is the
     /// refresh button: it may retry a server error, unless the server asked us to wait.
@@ -32,11 +33,13 @@ struct UsageBackoff: Equatable, Sendable {
 
     /// Only 429 and 5xx wait. Anything else recovers at the next poll, and ends a wait that
     /// the refresh button skipped: being offline or waking from sleep must not cost half an hour.
-    mutating func record(_ result: OAuthClient.FetchResult, now: Date = Date()) {
+    mutating func record(_ result: OAuthClient.FetchResult, manual: Bool = false, now: Date = Date()) {
+        limitedAfterManualRefresh = false
         switch result {
         case .success:
             self = UsageBackoff()
         case .rateLimited(let retryAfter):
+            limitedAfterManualRefresh = manual
             problem = .rateLimited(retryAfter: retryAfter)
             backoff.recordFailure(now: now, retryAfter: retryAfter)
         case .serverError(let status, let retryAfter):

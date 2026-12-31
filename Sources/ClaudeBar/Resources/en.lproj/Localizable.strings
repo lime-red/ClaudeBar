@@ -77,7 +77,9 @@
 "notification.75_body" = "You've used 75%% of your %@.";
 "notification.limit_title" = "Limit Reached";
 "notification.limit_body" = "You've reached your %@.";
+"notification.session_limit_body" = "You've reached the limit for your %@.";
 "notification.limit_body_resets" = "You've reached your %@. Resets in %@.";
+"notification.session_limit_body_resets" = "You've reached the limit for your %@. Resets in %@.";
 "notification.reset_title" = "Limit Reset";
 "notification.reset_body" = "Your %@ has been reset.";
 "notification.test_50_body" = "You've used 50% of your current session limit.";
@@ -138,4 +140,5 @@
 
 /* Usage API problems */
 "error.usage_rate_limited" = "Anthropic is temporarily limiting usage checks. This isn't your Claude plan limit. Retrying automatically.";
+"error.manual_rate_limited" = "Too many usage checks in a short time. ClaudeBar will retry automatically. This isn't your Claude plan limit.";
 "error.usage_server" = "Anthropic's usage service is having trouble. Retrying automatically.";

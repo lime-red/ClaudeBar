@@ -206,13 +206,13 @@ final class UsageService {
 
         var result = await client.fetchUsage(token: token)
         // Before the refresh below, which may fail: a 401 ends a wait the refresh button skipped
-        usageBackoff.record(result)
+        usageBackoff.record(result, manual: force)
         if result == .unauthorized {
             // expiresAt güncel olmasa da sunucu reddettiyse yenile ve bir kez daha dene
             Self.log.notice("usage API returned 401; refreshing the token")
             guard let fresh = await freshToken(replacing: snapshot) else { return }
             result = await client.fetchUsage(token: fresh)
-            usageBackoff.record(result)
+            usageBackoff.record(result, manual: force)
         }
 
         switch result {
@@ -242,7 +242,8 @@ final class UsageService {
 
     private func show(_ problem: UsageBackoff.Problem) {
         switch problem {
-        case .rateLimited: error = L("error.usage_rate_limited")
+        case .rateLimited:
+            error = L(usageBackoff.limitedAfterManualRefresh ? "error.manual_rate_limited" : "error.usage_rate_limited")
         case .serverError: error = L("error.usage_server")
         }
         errorDetail = problem.detail // after `error`, which clears it

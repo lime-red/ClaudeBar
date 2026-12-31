@@ -6,6 +6,15 @@ final class UsageBackoffTests: XCTestCase {
 
     private let now = Date(timeIntervalSince1970: 1_000_000)
 
+    func testManualRateLimitContextLastsUntilNextRequest() {
+        var state = UsageBackoff()
+        state.record(result(429), manual: true, now: now)
+        XCTAssertNotNil(state.waiting(force: false, now: now))
+        XCTAssertTrue(state.limitedAfterManualRefresh)
+        state.record(result(429), now: now.addingTimeInterval(600))
+        XCTAssertFalse(state.limitedAfterManualRefresh)
+    }
+
     private func result(_ status: Int, retryAfter: String? = nil) -> OAuthClient.FetchResult {
         OAuthClient.usageResult(status: status, data: Data("x".utf8), retryAfterHeader: retryAfter)
     }
