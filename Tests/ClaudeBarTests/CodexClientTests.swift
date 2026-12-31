@@ -3,14 +3,15 @@ import XCTest
 
 final class CodexClientTests: XCTestCase {
     func testSessionCountdownUsesReportedDuration() {
-        let poll = Date(timeIntervalSince1970: 1000)
-        func session(_ used: Double, _ remaining: Double) -> UsageBucket {
-            CodexLimits.Window(usedPercent: used, windowDurationMins: 90, resetsAt: 1000 + remaining)
-                .sessionBucket(at: poll)
+        func session(_ used: Double, delay: TimeInterval) -> UsageBucket {
+            CodexLimits.Window(usedPercent: used, windowDurationMins: 90, resetsAt: 1000 + 5400)
+                .sessionBucket(at: Date(timeIntervalSince1970: 1000 + delay))
         }
-        XCTAssertNil(session(0, 5400).resetDate)
-        XCTAssertNotNil(session(0, 5300).resetDate)
-        XCTAssertNotNil(session(0.1, 5400).resetDate)
+        XCTAssertNil(session(0, delay: 0).resetDate)
+        XCTAssertNil(session(0, delay: 0.9 + 0.5).resetDate) // truncation plus delivery
+        XCTAssertNil(session(0, delay: 30).resetDate)
+        XCTAssertNotNil(session(0, delay: 30.1).resetDate)
+        XCTAssertNotNil(session(0.1, delay: 1.4).resetDate)
     }
 
     /// Captured from codex-cli 0.179.0 on macOS, signed in with ChatGPT (account id replaced)
