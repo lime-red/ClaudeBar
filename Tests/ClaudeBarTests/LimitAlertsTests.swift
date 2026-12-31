@@ -13,11 +13,19 @@ final class LimitAlertsTests: XCTestCase {
     func testCrossingALimitNotifiesOnce() {
         var sent: [String] = []
         let alerts = LimitAlerts(product: "Codex", namesProduct: { false }, send: { title, _ in sent.append(title) })
-        alerts.check(weekly(98), settings: all)
+        alerts.check(weekly(99), settings: all)
+        alerts.check(weekly(99.6), settings: all)
         XCTAssertEqual(sent.count, 0)
         alerts.check(weekly(100), settings: all)
         alerts.check(weekly(100), settings: all)
         XCTAssertEqual(sent.count, 1)
+    }
+
+    func testSessionLimitUsesSessionWording() {
+        let title = L("notification.limit_title")
+        let body = L("notification.session_limit_body", "session")
+        XCTAssertEqual(sent(both(session: 99, weekly: 10), both(session: 100, weekly: 10)),
+                       ["\(title): \(body)"])
     }
 
     func testAnotherAccountIsNotComparedWithTheLast() {

@@ -77,7 +77,9 @@
 "notification.75_body" = "%@ limitinizin %%75'ini kullandınız.";
 "notification.limit_title" = "Limite Ulaşıldı";
 "notification.limit_body" = "%@ limitinize ulaştınız.";
+"notification.session_limit_body" = "%@ limitinize ulaştınız.";
 "notification.limit_body_resets" = "%@ limitinize ulaştınız. %@ sonra sıfırlanır.";
+"notification.session_limit_body_resets" = "%@ limitinize ulaştınız. %@ sonra sıfırlanır.";
 "notification.reset_title" = "Limit Sıfırlandı";
 "notification.reset_body" = "%@ limitiniz sıfırlandı.";
 "notification.test_50_body" = "Mevcut oturum limitinizin %50'sini kullandınız.";
@@ -138,4 +140,5 @@
 
 /* Usage API problems */
 "error.usage_rate_limited" = "Anthropic kullanım sorgularını geçici olarak sınırlıyor. Bu, Claude plan limitiniz değil. Otomatik olarak tekrar denenecek.";
+"error.manual_rate_limited" = "Kısa sürede çok fazla kullanım sorgusu yapıldı. ClaudeBar otomatik olarak tekrar deneyecek. Bu, Claude plan limitiniz değil.";
 "error.usage_server" = "Anthropic'in kullanım servisi sorun yaşıyor. Otomatik olarak tekrar denenecek.";

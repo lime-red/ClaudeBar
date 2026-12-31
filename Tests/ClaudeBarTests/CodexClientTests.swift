@@ -2,6 +2,17 @@ import XCTest
 @testable import ClaudeBar
 
 final class CodexClientTests: XCTestCase {
+    func testSessionCountdownUsesReportedDuration() {
+        func session(_ used: Double, delay: TimeInterval) -> UsageBucket {
+            CodexLimits.Window(usedPercent: used, windowDurationMins: 90, resetsAt: 1000 + 5400)
+                .sessionBucket(at: Date(timeIntervalSince1970: 1000 + delay))
+        }
+        XCTAssertNil(session(0, delay: 0).resetDate)
+        XCTAssertNil(session(0, delay: 0.9 + 0.5).resetDate) // truncation plus delivery
+        XCTAssertNil(session(0, delay: 30).resetDate)
+        XCTAssertNotNil(session(0, delay: 30.1).resetDate)
+        XCTAssertNotNil(session(0.1, delay: 1.4).resetDate)
+    }
 
     /// Captured from codex-cli 0.179.0 on macOS, signed in with ChatGPT (account id replaced)
     private static let realReply = #"{"id":1,"result":{"ordinaryUsageAllowed":true,"rateLimits":{"limitId":"codex","limitName":null,"normalModelSlug":null,"primary":{"usedPercent":21,"windowDurationMins":300,"resetsAt":1798086353},"secondary":{"usedPercent":98,"windowDurationMins":10080,"resetsAt":1798335070},"credits":{"hasCredits":false,"unlimited":false,"balance":"0"},"individualLimit":null,"spendControlReached":false,"planType":"plus","rateLimitReachedType":null},"rateLimitsByLimitId":{"codex":{"limitId":"codex","limitName":null,"normalModelSlug":null,"primary":{"usedPercent":21,"windowDurationMins":300,"resetsAt":1798086353},"secondary":{"usedPercent":98,"windowDurationMins":10080,"resetsAt":1798335070},"credits":{"hasCredits":false,"unlimited":false,"balance":"0"},"individualLimit":null,"spendControlReached":false,"planType":"plus","rateLimitReachedType":null}},"rateLimitResetCredits":{"availableCount":0,"credits":[]},"accountId":"00000000-0000-0000-0000-000000000000","rateLimitUpsell":null}}"#

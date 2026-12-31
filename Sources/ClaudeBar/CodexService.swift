@@ -5,7 +5,11 @@ import Foundation
 @MainActor
 @Observable
 final class CodexService {
-    private(set) var limits: CodexLimits?
+    private(set) var limits: CodexLimits? {
+        // Evaluate once per reply so a redraw can't start a provisional countdown.
+        didSet { sessionBucket = limits?.session?.sessionBucket(at: Date()) }
+    }
+    private(set) var sessionBucket: UsageBucket?
     /// Plain-language problem shown in the Codex section
     private(set) var error: String?
     private(set) var errorDetail: String?

@@ -186,6 +186,18 @@ struct CodexLimits: Decodable, Equatable, Sendable {
         /// Unix time in seconds
         let resetsAt: Double?
 
+        /// Allow for whole-second timestamps, delivery latency and clock skew.
+        private static let provisionalTolerance: TimeInterval = 30
+
+        /// At zero usage a nearly full window ahead suggests a provisional reset.
+        func sessionBucket(at poll: Date) -> UsageBucket {
+            guard usedPercent == 0, let minutes = windowDurationMins, minutes > 0,
+                  let resetsAt,
+                  resetsAt - poll.timeIntervalSince1970 >= Double(minutes) * 60 - Self.provisionalTolerance
+            else { return bucket }
+            return UsageBucket(utilization: 0, resetsAt: nil)
+        }
+
         /// Same shape as Claude's buckets, so rows, reset texts and thresholds are shared
         var bucket: UsageBucket {
             UsageBucket(

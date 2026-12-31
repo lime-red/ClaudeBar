@@ -182,7 +182,7 @@ struct UsageView: View {
             plan: PlanBadge.text(subscriptionType: codex.limits?.snapshot.planType, rateLimitTier: nil)
         )
         if let limits = codex.limits {
-            if let bucket = limits.session?.bucket {
+            if let bucket = codex.sessionBucket {
                 usageRow(
                     title: L("usage.current_session"),
                     subtitle: bucket.resetText(style: .relative),

@@ -77,7 +77,9 @@
 "notification.75_body" = "您已使用 %@ 的 75%%。";
 "notification.limit_title" = "已达限额";
 "notification.limit_body" = "您已达到 %@ 限额。";
+"notification.session_limit_body" = "您已达到 %@ 限额。";
 "notification.limit_body_resets" = "您已达到 %@ 限额。将在 %@ 后重置。";
+"notification.session_limit_body_resets" = "您已达到 %@ 限额。将在 %@ 后重置。";
 "notification.reset_title" = "限额已重置";
 "notification.reset_body" = "您的 %@ 已重置。";
 "notification.test_50_body" = "您已使用当前会话限额的 50%。";
@@ -138,4 +140,5 @@
 
 /* Usage API problems */
 "error.usage_rate_limited" = "Anthropic 正在临时限制用量查询。这不是您的 Claude 套餐限额。将自动重试。";
+"error.manual_rate_limited" = "短时间内查询用量过于频繁。ClaudeBar 将自动重试。这不是您的 Claude 套餐限额。";
 "error.usage_server" = "Anthropic 的用量服务出现问题。将自动重试。";
